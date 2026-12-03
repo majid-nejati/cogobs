@@ -1,0 +1,12 @@
+__pycache__/
+*.egg-info/
+.venv/
+reports/
+.cache/
+.env
+data/seed_natural_train.jsonl
+data/seed_natural_test.jsonl
+data/seed_corpus.jsonl
+data/gold_sim.csv
+data/gates.json
+data/coding_sheet.csv
