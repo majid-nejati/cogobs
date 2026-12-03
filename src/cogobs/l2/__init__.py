@@ -1,1 +1,5 @@
-"""Second-layer processing package; implementation is not yet configured."""
+"""Second-layer processing primitives."""
+
+from .budget import BudgetExceededError, TokenBudget
+
+__all__ = ["BudgetExceededError", "TokenBudget"]
