@@ -1,7 +1,6 @@
 import pytest
 
-from cogobs.calib.cost import decision_cost
-from cogobs.calib.policy import confidence_decision
+from cogobs.calib import confidence_decision, decision_cost
 from cogobs.config import load
 
 
