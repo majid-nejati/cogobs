@@ -18,7 +18,8 @@ python -m pip install -e ".[dev]"
 - `make validate_taxonomy` checks taxonomy structure and language exemplars.
 - `make validate_frames` validates the generated JSONL frame file.
 - `make human_eval` creates `data/coding_sheet.csv` from those frames and
-  writes a status report. It does not score annotations.
+  writes a status report. It does not score annotations and refuses to
+  overwrite an existing coding sheet.
 - `make natural_eval` writes a `not_configured` report until evaluation data
   and a scoring method are provided.
 - `make lint` and `make test` run Ruff and pytest.
