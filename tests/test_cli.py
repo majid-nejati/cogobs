@@ -1,6 +1,8 @@
 import csv
 import json
 
+import pytest
+
 from cogobs import cli
 
 
@@ -28,6 +30,24 @@ def test_human_eval_creates_a_coding_template(monkeypatch, tmp_path):
     assert len(rows) == 3
     assert report["status"] == "template_ready"
     assert report["scored"] is False
+
+
+def test_human_eval_preserves_existing_coding_sheet(monkeypatch, tmp_path):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    coding_sheet = data_dir / "coding_sheet.csv"
+    coding_sheet.write_text("manual annotations", encoding="utf-8")
+    frames_path = data_dir / "frames.jsonl"
+
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr(cli, "REPORTS", tmp_path / "reports")
+    monkeypatch.setattr(cli, "FRAMES", frames_path)
+
+    with pytest.raises(FileExistsError, match="Refusing to overwrite"):
+        cli.human_eval()
+
+    assert coding_sheet.read_text(encoding="utf-8") == "manual annotations"
+    assert not frames_path.exists()
 
 
 def test_natural_eval_reports_missing_dataset(monkeypatch, tmp_path):
