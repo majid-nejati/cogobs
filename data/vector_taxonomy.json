@@ -1,0 +1,21 @@
+{
+  "demo": {
+    "dims": {
+      "demo": "Demonstration dimension; not a validated construct."
+    },
+    "sub": {
+      "demo.example": {
+        "def": "A demonstration item used to verify taxonomy loading.",
+        "fa": [
+          "این فقط یک نمونهٔ نمایشی برای بررسی بارگذاری رده‌بندی است."
+        ],
+        "ar": [
+          "هذا مثال توضيحي للتحقق من تحميل التصنيف."
+        ],
+        "en": [
+          "This is a demonstration item for checking taxonomy loading."
+        ]
+      }
+    }
+  }
+}
