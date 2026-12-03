@@ -1,0 +1,24 @@
+version: 1
+langs: [fa, ar, en]
+
+abstain:
+  floor: 0.30
+  ceiling: 0.70
+  triage_mode: normal
+  triage_modes:
+    calm:   {floor: 0.40, ceiling: 0.80, sla_hours: 48}
+    normal: {floor: 0.30, ceiling: 0.70, sla_hours: 24}
+    surge:  {floor: 0.18, ceiling: 0.60, sla_hours: 4}
+  queue_alert_threshold: 200
+
+cost: {c_fp: 1.0, c_fn: 6.0, c_queue: 0.4}
+
+gates: {alpha_min: 0.67, u_p_given_v_min: 0.70}
+
+backend:
+  embedder: anchor
+  llm: mock
+  embed_url: "http://127.0.0.1:8100/embed"
+  embed_dim: 1024
+  llm_url: "http://127.0.0.1:8101/classify"
+  llm_budget: 5000
