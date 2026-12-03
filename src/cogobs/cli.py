@@ -57,12 +57,22 @@ def natural_eval() -> None:
 
 
 def human_eval() -> None:
+    coding_sheet = ROOT / "data" / "coding_sheet.csv"
+    if coding_sheet.exists():
+        raise FileExistsError(
+            f"Refusing to overwrite existing coding sheet: {coding_sheet}"
+        )
     if not FRAMES.is_file():
         build_frames()
     frames = list(read_frames(FRAMES))
 
-    coding_sheet = ROOT / "data" / "coding_sheet.csv"
-    with coding_sheet.open("w", encoding="utf-8-sig", newline="") as output:
+    try:
+        output = coding_sheet.open("x", encoding="utf-8-sig", newline="")
+    except FileExistsError:
+        raise FileExistsError(
+            f"Refusing to overwrite existing coding sheet: {coding_sheet}"
+        ) from None
+    with output:
         writer = csv.DictWriter(
             output,
             fieldnames=[
