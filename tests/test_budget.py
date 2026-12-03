@@ -1,6 +1,6 @@
 import pytest
 
-from cogobs.l2.budget import BudgetExceededError, TokenBudget
+from cogobs.l2 import BudgetExceededError, TokenBudget
 
 
 def test_token_budget_tracks_remaining_capacity():
