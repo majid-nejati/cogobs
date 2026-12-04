@@ -1,14 +1,34 @@
 import argparse
 import json
-from dataclasses import asdict
+from collections import Counter
 from pathlib import Path
 
+from cogobs.calib.isotonic import IsotonicCalibrator
 from cogobs.config import load as load_config
+from cogobs.config import thresholds_for
 from cogobs.config import validate as validate_config
 from cogobs.l2.backends import build_embedder, build_gates, build_index, build_llm
 from cogobs.l2.cascade import Cascade
 from cogobs.l2.knn import KNN
 from cogobs.taxonomy.loader import load as load_taxonomy
+
+
+def describe(config: dict) -> dict[str, str]:
+    backend = config["backend"]
+    return {
+        "embedder": backend["embedder"],
+        "index": backend.get("index", "linear"),
+        "llm": backend["llm"],
+    }
+
+
+def is_real(config: dict) -> bool:
+    backend = config["backend"]
+    return (
+        not config.get("synthetic_only", False)
+        and backend["embedder"] == "http"
+        and backend["llm"] == "http"
+    )
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -46,7 +66,13 @@ def main() -> None:
     parser.add_argument("--documents", type=Path, required=True)
     parser.add_argument("--seeds", type=Path, required=True)
     parser.add_argument("--gates", type=Path, default=Path("data/gates.json"))
+    parser.add_argument(
+        "--calibration", type=Path, default=Path("data/calibration.json")
+    )
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--summary", type=Path, default=Path("reports/cascade_summary.json")
+    )
     parser.add_argument("--mode", choices=("calm", "normal", "surge"), default="normal")
     args = parser.parse_args()
 
@@ -57,39 +83,82 @@ def main() -> None:
     index = build_index(config, embedder)
     knn = KNN.from_seeds(embedder, _seeds(args.seeds), index=index)
     gates = build_gates(config, str(args.gates))
-    cascade = Cascade(knn, build_llm(config), gates, config)
+    calibrator = IsotonicCalibrator.from_file(args.calibration)
+    llm = build_llm(config)
+    initial_floor, initial_ceiling = thresholds_for(
+        config, config["langs"][0], args.mode
+    )
+    cascade = Cascade(
+        knn, llm, calibrator, gates, initial_floor, initial_ceiling
+    )
+    rows = _read_jsonl(args.documents)
 
     if args.output.resolve() == args.documents.resolve():
         raise ValueError("Cascade output must not overwrite the document input")
-    documents = _read_jsonl(args.documents)
+    if args.summary.resolve() in {args.output.resolve(), args.documents.resolve()}:
+        raise ValueError("Cascade summary must not overwrite an input or prediction file")
+
+    n_abst = n_strong = n_ready = 0
+    gated: Counter[str] = Counter()
+    sources: Counter[str] = Counter()
+    effective_thresholds: dict[str, dict[str, float]] = {}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="\n") as output:
-        for row in documents:
-            document_id, lang, text = row.get("id"), row.get("lang"), row.get("text")
+        for row in rows:
+            document_id = row.get("id")
+            lang = row.get("lang")
+            text = row.get("body", row.get("text"))
             if (
                 not isinstance(document_id, str)
                 or lang not in {"fa", "ar", "en"}
                 or not isinstance(text, str)
             ):
-                raise ValueError("Each document needs a string id, supported lang, and text")
-            codings = cascade.classify(lang, text, mode=args.mode)
-            result = {
-                "id": document_id,
-                "doc_id": row.get("doc_id", document_id),
-                "lang": lang,
-                "timestamp": row.get("timestamp"),
-                "codings": [asdict(coding) for coding in codings],
-                "accepted": [
-                    coding.vector
-                    for coding in codings
-                    if coding.decision == "positive" and coding.gate_state == "open"
-                ],
-            }
-            result["vectors"] = result["accepted"]
+                raise ValueError(
+                    "Each document needs a string id, supported lang, and body or text"
+                )
+            floor, ceiling = thresholds_for(config, lang, args.mode)
+            effective_thresholds[lang] = {"floor": floor, "ceiling": ceiling}
+            cascade.floor, cascade.ceiling = floor, ceiling
+            result = cascade.as_record(document_id, lang, text)
+            n_abst += result["abstained"]
+            n_strong += bool(result["strong"])
+            n_ready += bool(result["product_ready"])
+            for coding in result["codings"]:
+                sources[coding["gate_source"]] += 1
+            for family in result["gated_out"]:
+                gated[f"{family}|{lang}"] += 1
+            result["id"] = document_id
+            result["doc_id"] = row.get("doc_id", document_id)
+            result["timestamp"] = row.get("timestamp")
+            result["vectors"] = result["product_ready"]
             output.write(json.dumps(result, ensure_ascii=False) + "\n")
     if hasattr(index, "close"):
         index.close()
+    summary = {
+        "mode": args.mode,
+        "backend": describe(config),
+        "backend_real": is_real(config),
+        "n_docs": len(rows),
+        "abstained": n_abst,
+        "strong": n_strong,
+        "product_ready": n_ready,
+        "abstention_rate": round(n_abst / len(rows), 3) if rows else 0.0,
+        "strong_rate": round(n_strong / len(rows), 3) if rows else 0.0,
+        "product_ready_rate": round(n_ready / len(rows), 3) if rows else 0.0,
+        "gate_source_counts": dict(sources),
+        "effective_thresholds": effective_thresholds,
+        "gate_board": gates.as_report(),
+        "gated_out": dict(gated),
+        "calibrated_cells": calibrator.fitted(),
+        "embed_cache_hit_rate": getattr(embedder, "hit_rate", None),
+    }
+    args.summary.parent.mkdir(parents=True, exist_ok=True)
+    args.summary.write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     print(f"Wrote cascade predictions to {args.output}")
+    print(f"Wrote cascade summary to {args.summary}")
 
 
 if __name__ == "__main__":

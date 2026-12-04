@@ -1,202 +1,223 @@
+"""Fail-closed Krippendorff gates with labeled family inheritance."""
 from __future__ import annotations
 
 import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any
 
-GateState = Literal["unverified", "closed", "edge", "open"]
 ALPHA_MIN = 0.67
-U_P_GIVEN_V_MIN = 0.70
+DEFAULT_MIN_SUPPORT = 15
+_RANK = {"unverified": 0, "closed": 1, "edge": 2, "open": 3}
 
 
 @dataclass(frozen=True)
 class Gate:
-    vector: str
+    family: str
     lang: str
-    alpha: float | None = None
+    alpha: float | None
     ci_low: float | None = None
     ci_high: float | None = None
-    verified: bool = True
+    scope: str = "family"
+    vector: str | None = None
+    support: int = 0
     state_override: str | None = None
-    u_p_given_v: float | None = None
-
-    def __post_init__(self) -> None:
-        if not self.vector or self.lang not in {"fa", "ar", "en"}:
-            raise ValueError("Gate requires a vector ID and supported language")
-        for value in (self.alpha, self.ci_low, self.ci_high, self.u_p_given_v):
-            if value is not None and (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not math.isfinite(value)
-                or not 0 <= value <= 1
-            ):
-                raise ValueError("Gate alpha and confidence bounds must be in [0, 1]")
-        if (
-            self.ci_low is not None
-            and self.ci_high is not None
-            and self.ci_low > self.ci_high
-        ):
-            raise ValueError("Gate confidence interval is reversed")
-        if self.state_override not in (None, "unverified", "closed", "edge", "open"):
-            raise ValueError(f"Invalid gate state: {self.state_override}")
 
     @property
-    def state(self) -> GateState:
-        if (
-            not self.verified
-            or self.state_override == "unverified"
-            or self.alpha is None
-            or self.u_p_given_v is None
-            or self.ci_low is None
-        ):
-            return "unverified"
-        if (
-            self.state_override == "closed"
-            or self.alpha < ALPHA_MIN
-            or self.u_p_given_v < U_P_GIVEN_V_MIN
-        ):
-            return "closed"
-        if self.state_override == "edge":
-            return "edge"
-        if self.state_override not in (None, "open", "edge", "closed", "unverified"):
-            return "unverified"
-        if self.ci_low is not None and self.ci_low < ALPHA_MIN:
-            return "edge"
-        return "open"
+    def key(self) -> tuple[str, str, str]:
+        return (self.vector or self.family, self.lang, self.scope)
+
+    @property
+    def state(self) -> str:
+        return _state(self, ALPHA_MIN, DEFAULT_MIN_SUPPORT)
+
+
+def _state(gate: Gate, alpha_min: float, min_support: int) -> str:
+    if gate.state_override == "unverified":
+        return "unverified"
+    if gate.alpha is None or gate.support < min_support:
+        state = "unverified"
+    elif gate.alpha < alpha_min:
+        state = "closed"
+    elif gate.ci_low is None or gate.ci_low < alpha_min:
+        state = "edge"
+    else:
+        state = "open"
+
+    if gate.state_override in _RANK and _RANK[gate.state_override] < _RANK[state]:
+        return gate.state_override
+    return state
 
 
 class GateBoard:
     def __init__(
         self,
-        gates: list[Gate] | None = None,
+        gates=(),
+        *,
         alpha_min: float = ALPHA_MIN,
-        u_p_given_v_min: float = U_P_GIVEN_V_MIN,
+        min_support: int = DEFAULT_MIN_SUPPORT,
     ):
-        if not 0 <= alpha_min <= 1 or not 0 <= u_p_given_v_min <= 1:
-            raise ValueError("Gate thresholds must be between 0 and 1")
+        if not math.isfinite(alpha_min) or not 0 <= alpha_min <= 1:
+            raise ValueError("alpha_min must be finite and between 0 and 1")
+        if type(min_support) is not int or min_support < 0:
+            raise ValueError("min_support must be a non-negative integer")
         self.alpha_min = alpha_min
-        self.u_p_given_v_min = u_p_given_v_min
-        self._gates = {}
-        for gate in gates or []:
-            key = (gate.vector, gate.lang)
-            if key in self._gates:
-                raise ValueError(f"Duplicate calibration gate: {gate.vector}/{gate.lang}")
-            self._gates[key] = gate
+        self.min_support = min_support
+        self._f: dict[tuple[str, str], Gate] = {}
+        self._v: dict[tuple[str, str], Gate] = {}
+        for gate in gates:
+            if gate.scope == "family":
+                key = (gate.family, gate.lang)
+                target = self._f
+            elif gate.scope == "vector" and gate.vector:
+                key = (gate.vector, gate.lang)
+                target = self._v
+            else:
+                raise ValueError(f"Invalid gate scope or missing vector: {gate.key}")
+            if key in target:
+                raise ValueError(f"Duplicate gate: {key}")
+            target[key] = gate
+
+    def _state(self, gate: Gate) -> str:
+        return _state(gate, self.alpha_min, self.min_support)
+
+    def resolve(self, vector: str, lang: str) -> tuple[str, str]:
+        """Return (state, source): exact, inherited, or none."""
+        own = self._v.get((vector, lang))
+        if own:
+            return self._state(own), "exact"
+        family = vector.split(".", 1)[0]
+        inherited = self._f.get((family, lang))
+        if inherited:
+            return self._state(inherited), "inherited"
+        return "unverified", "none"
+
+    def state(self, vector: str, lang: str) -> str:
+        return self.resolve(vector, lang)[0]
+
+    def allows(self, vector: str, lang: str) -> bool:
+        """Exclude only closed gates; production acceptance requires ``open``."""
+        return self.state(vector, lang) != "closed"
+
+    def degraded(self, vector: str, lang: str) -> bool:
+        return self.state(vector, lang) in ("edge", "unverified")
+
+    def product_ready(self, vector: str, lang: str) -> bool:
+        state, source = self.resolve(vector, lang)
+        return state == "open" and source == "exact"
+
+    def closed_families(self, lang: str) -> set[str]:
+        return {
+            family
+            for (family, gate_lang), gate in self._f.items()
+            if gate_lang == lang and self._state(gate) == "closed"
+        }
+
+    def as_report(self) -> dict[str, str]:
+        report = {
+            f"{gate.family}|{gate.lang}": self._state(gate)
+            for gate in self._f.values()
+        }
+        report.update(
+            {
+                f"{gate.vector}|{gate.lang}": self._state(gate)
+                for gate in self._v.values()
+            }
+        )
+        return report
 
     @classmethod
     def from_file(
         cls,
         path: str | Path,
+        *,
         alpha_min: float = ALPHA_MIN,
-        u_p_given_v_min: float = U_P_GIVEN_V_MIN,
+        min_support: int = DEFAULT_MIN_SUPPORT,
     ) -> GateBoard:
-        gate_path = Path(path)
-        if not gate_path.is_file():
-            return cls(
-                alpha_min=alpha_min,
-                u_p_given_v_min=u_p_given_v_min,
-            )
-        raw = json.loads(gate_path.read_text(encoding="utf-8"))
-        if isinstance(raw, dict):
-            entries = raw.get("gates", [])
+        file_path = Path(path)
+        if not file_path.exists():
+            return cls([], alpha_min=alpha_min, min_support=min_support)
+        raw = json.loads(file_path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and isinstance(raw.get("gates"), list):
+            entries = raw["gates"]
+        elif isinstance(raw, dict):
+            entries = list(raw.values())
         else:
-            entries = raw
-        if not isinstance(entries, list):
-            raise TypeError(f"Gate file must contain a list of gates: {gate_path}")
-        gates: list[Gate] = []
-        for item in entries:
-            if not isinstance(item, dict):
-                raise TypeError(f"Gate entries must be objects: {gate_path}")
-            vector, lang = item.get("vector"), item.get("lang")
-            if (
-                not isinstance(vector, str)
-                or not isinstance(lang, str)
-                or lang not in {"fa", "ar", "en"}
-            ):
-                raise ValueError(f"Invalid gate vector or language: {item}")
-            alpha = item.get("alpha")
-            u_p_given_v = item.get("u_p_given_v")
-            ci = item.get("ci", {})
-            if alpha is not None and (
-                isinstance(alpha, bool)
-                or not isinstance(alpha, (int, float))
-                or not math.isfinite(alpha)
-                or not 0 <= alpha <= 1
-            ):
-                raise ValueError(f"Invalid alpha for {vector}/{lang}")
-            if u_p_given_v is not None and (
-                isinstance(u_p_given_v, bool)
-                or not isinstance(u_p_given_v, (int, float))
-                or not math.isfinite(u_p_given_v)
-                or not 0 <= u_p_given_v <= 1
-            ):
-                raise ValueError(f"Invalid u_p_given_v for {vector}/{lang}")
-            if ci is None:
-                ci = {}
-            if not isinstance(ci, dict):
-                raise TypeError(f"Invalid confidence interval for {vector}/{lang}")
-            low, high = ci.get("low"), ci.get("high")
-            for value in (low, high):
-                if value is not None and (
-                    isinstance(value, bool)
-                    or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
-                    or not 0 <= value <= 1
-                ):
-                    raise ValueError(f"Invalid confidence interval for {vector}/{lang}")
-            if low is not None and high is not None and low > high:
-                raise ValueError(f"Reversed confidence interval for {vector}/{lang}")
-            state = item.get("state")
-            if state is not None and state not in {"unverified", "closed", "edge", "open"}:
-                raise ValueError(f"Invalid gate state for {vector}/{lang}: {state}")
-            verified = item.get("verified", True)
-            if type(verified) is not bool:
-                raise ValueError(f"Invalid verified flag for {vector}/{lang}")
-            gates.append(
-                Gate(
-                    vector=vector,
-                    lang=lang,
-                    alpha=float(alpha) if alpha is not None else None,
-                    ci_low=float(low) if low is not None else None,
-                    ci_high=float(high) if high is not None else None,
-                    verified=verified,
-                    state_override=state,
-                    u_p_given_v=(
-                        float(u_p_given_v) if u_p_given_v is not None else None
-                    ),
-                )
-            )
-        return cls(gates, alpha_min, u_p_given_v_min)
+            raise TypeError("Gate file must contain a mapping or a gates list")
 
-    def get(self, vector: str, lang: str) -> Gate:
-        gate = self._gates.get((vector, lang))
-        if gate is None:
-            return Gate(vector=vector, lang=lang, verified=False)
-        return gate
+        gates = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise TypeError("Each gate entry must be an object")
+            if entry.get("alpha") is not None:
+                gates.append(_parse_gate(entry))
+        return cls(gates, alpha_min=alpha_min, min_support=min_support)
 
-    def state(self, vector: str, lang: str) -> GateState:
-        gate = self.get(vector, lang)
-        if (
-            not gate.verified
-            or gate.alpha is None
-            or gate.u_p_given_v is None
-            or gate.ci_low is None
-            or gate.state_override == "unverified"
-        ):
-            return "unverified"
-        if (
-            gate.state_override == "closed"
-            or gate.alpha < self.alpha_min
-            or gate.u_p_given_v < self.u_p_given_v_min
-        ):
-            return "closed"
-        if gate.state_override == "edge":
-            return "edge"
-        if gate.ci_low is not None and gate.ci_low < self.alpha_min:
-            return "edge"
-        return "open"
 
-    def allows(self, vector: str, lang: str) -> bool:
-        return self.state(vector, lang) == "open"
+def _parse_gate(entry: Any) -> Gate:
+    if not isinstance(entry, dict):
+        raise TypeError("Each gate entry must be an object")
+
+    vector = entry.get("vector")
+    family = entry.get("family")
+    if not family and isinstance(vector, str):
+        family = vector.split(".", 1)[0]
+    lang = entry.get("lang")
+    scope = entry.get("scope", "vector" if vector else "family")
+    if not isinstance(family, str) or not family:
+        raise ValueError("Gate family must be a non-empty string")
+    if not isinstance(lang, str) or not lang:
+        raise ValueError("Gate lang must be a non-empty string")
+    if scope not in ("family", "vector"):
+        raise ValueError(f"Unknown gate scope: {scope}")
+    if scope == "vector" and (not isinstance(vector, str) or not vector):
+        raise ValueError("Vector-scoped gate requires a vector")
+
+    alpha = _optional_number(entry.get("alpha"), "alpha")
+    ci = entry.get("ci")
+    if isinstance(ci, dict):
+        ci_low = ci.get("low")
+        ci_high = ci.get("high")
+    elif isinstance(ci, list) and len(ci) == 2:
+        ci_low, ci_high = ci
+    elif ci is None:
+        ci_low = entry.get("ci_low")
+        ci_high = entry.get("ci_high")
+    else:
+        raise ValueError("Gate ci must be a two-value list or an object")
+
+    ci_low = _optional_number(ci_low, "ci_low")
+    ci_high = _optional_number(ci_high, "ci_high")
+    support = entry.get("support", entry.get("n_units", 0))
+    if isinstance(support, bool) or not isinstance(support, int) or support < 0:
+        raise ValueError("Gate support must be a non-negative integer")
+
+    override = entry.get("state_override", entry.get("state"))
+    if entry.get("verified") is False:
+        override = "unverified"
+    if override is not None and override not in _RANK:
+        override = "unverified"
+
+    return Gate(
+        family=family,
+        lang=lang,
+        alpha=alpha,
+        ci_low=ci_low,
+        ci_high=ci_high,
+        scope=scope,
+        vector=vector,
+        support=support,
+        state_override=override,
+    )
+
+
+def _optional_number(value: Any, name: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"Gate {name} must be a number or null")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"Gate {name} must be finite")
+    return number

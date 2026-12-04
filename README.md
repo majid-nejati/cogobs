@@ -30,23 +30,65 @@ an L2 rules/retrieval/LLM cascade with fail-closed calibration gates
 helpers (`cogobs.ops`), and calibration, alpha, family, and threshold-sweep
 metrics (`cogobs.calib`, `cogobs.eval`). Operational entry points are available
 through `make run_l1`, `make run_cascade`, `make run_l3`, `make alpha_eval`, and
-`make threshold_sweep`.
+`make threshold_sweep`. `make coding_pack` creates a blinded CSV stratified by
+taxonomy family and language, while `make definition_sheet` adds taxonomy
+definitions and sibling examples. `make coder_pack` creates separate item,
+calibration, main, answer-key, definition, and instruction files under
+`pack/`; it also stores the private `item_id`→`doc_id` map in
+`data/pack_map.json` and refuses to overwrite existing outputs. Vector labels
+are intentionally absent from `Task` and distributed item files. `make check_calibration
+CALIBRATION_SHEETS="pack/coder-a.csv pack/coder-b.csv"` writes a score report
+and `data/calib_passed.json`; it exits unsuccessfully if no coder passes.
+`make ingest_coding MAIN_CODER_SHEETS="pack/coder-a.csv pack/coder-b.csv"`
+filters out coders who failed calibration and flags low-agreement coders.
+`make adjudicate` creates a protected sheet for disagreements; after entering
+the adjudicated labels, `make build_gold_coding` validates and exports the final
+gold JSON. `make close_gates` reports nominal alpha by family and language;
+cells with fewer than 20 doubly-coded items, fewer than two coders, or undefined
+alpha remain `unverified` in the report. This is a family-level agreement
+report. `make gates` combines that report with `reports/family_eval.json` when
+available and writes family×language gate entries to `data/gates.json`; missing
+or unusable evaluation evidence keeps a gate `unverified`. A vector inherits its
+family gate for display unless an exact vector-scoped entry is present.
+Production acceptance requires an `open` exact vector gate; inherited family
+evidence alone is never product-ready. The evaluation support minimum is set by
+`config.gates.min_support`; the separate main-coding minimums remain fixed.
+The fixed `MIN_UNITS` and `MIN_CODERS` checks are evidence requirements, not
+runtime tuning options. Agreement is computed from `data/coding_main.csv`;
+adjudicated `data/coding_gold.json` is reserved for training and model evaluation.
 
 The commands that evaluate real data require corresponding user-provided files:
 `data/documents.jsonl`, `data/seed_corpus.jsonl`, timestamped L3 documents,
 alpha-unit JSONL, or a score CSV. These inputs are not included here. The
 repository still has only a one-vector demonstration taxonomy and no validated
 evaluation corpus or human annotations; therefore it cannot produce validated
-gates or meaningful production results. Missing calibration data leaves
-predictions unaccepted rather than treating an unverified gate as open.
+gates or meaningful production results. `run_cascade` requires a
+`data/calibration.json` artifact and fails explicitly if the artifact or a
+family-language curve is missing; it never silently treats raw scores as
+calibrated. A missing or unverified gate still prevents production acceptance.
+Cascade v4 records visible candidates in `accepted`; only strong candidates
+with an exact open vector gate appear in `product_ready`. Closed candidates are
+retained as hidden records and their families are listed in `gated_out`.
+The downstream `vectors` field mirrors `product_ready`, so family-inherited
+labels are never passed to L3. The CLI also writes a per-document summary to
+`reports/cascade_summary.json` by default; override it with `--summary`.
 
 The pipeline JSONL schemas are explicit: source documents use `id`, `lang`,
-and `text` (optionally `timestamp`); seed rows use `lang`, `text`, and
-`vector_id`; L3 records use `id`, timezone-aware `timestamp`, and a `vectors`
-list; alpha rows use a `labels` list. Gate entries need `vector`, `lang`,
-`alpha`, `u_p_given_v`, and `ci.low` (`ci.high` is optional). A gate is open only
-when both configured agreement thresholds are met and its lower confidence
-bound clears the alpha threshold.
+and `text` (optionally `timestamp`); coding-pack documents also need a
+`vectors` list and may use either `body` or `text`; seed rows use `lang`,
+`text`, and `vector_id`; L3 records use `id`, timezone-aware `timestamp`, and
+a `vectors` list; alpha rows use a `labels` list. Gate entries may be keyed by
+`family|lang` or `vector|lang` and include `alpha`, `support`, and a two-value
+`ci` interval. A gate is open only when alpha and its lower confidence bound
+meet `config.gates.alpha_min`, support is sufficient, and the evaluation report
+marks the cell usable.
+
+The isotonic calibration artifact has `version: 1` and a `curves` object keyed
+by `family|lang`. Each curve is an ordered list of `[raw_score, probability]`
+pairs; raw scores must increase and calibrated probabilities must be
+non-decreasing. Scores between points are linearly interpolated and values
+outside the range use the nearest endpoint. Override the artifact path with
+`make run_cascade CALIBRATION=path/to/calibration.json`.
 
 The pgvector backend requires applying [migrations/001_seed_vec.sql](./migrations/001_seed_vec.sql)
 to a PostgreSQL database with pgvector installed. The default local backend is

@@ -54,7 +54,7 @@ def build_gates(config: Mapping[str, object], path: str = "data/gates.json") -> 
     return GateBoard.from_file(
         path,
         alpha_min=config["gates"]["alpha_min"],
-        u_p_given_v_min=config["gates"]["u_p_given_v_min"],
+        min_support=config["gates"]["min_support"],
     )
 
 

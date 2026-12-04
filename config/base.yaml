@@ -13,7 +13,7 @@ abstain:
 
 cost: {c_fp: 1.0, c_fn: 6.0, c_queue: 0.4}
 
-gates: {alpha_min: 0.67, u_p_given_v_min: 0.70}
+gates: {alpha_min: 0.67, min_support: 15}
 
 l3:
   window_hours: 6

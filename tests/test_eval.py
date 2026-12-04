@@ -1,5 +1,6 @@
 import pytest
 
+from cogobs.eval.alpha import report
 from cogobs.eval.metrics import binary_summary, nominal_alpha
 
 
@@ -28,3 +29,24 @@ def test_nominal_alpha_computes_pairwise_agreement():
 
 def test_nominal_alpha_is_undefined_without_expected_disagreement():
     assert nominal_alpha([[1, 1], [1, 1]]) is None
+
+
+def test_alpha_report_includes_unit_count_and_bootstrap_interval():
+    result = report([["a", "a"], ["b", "b"]], iterations=20, seed=1)
+
+    assert result["alpha"] == 1
+    assert result["n_units"] == 2
+    assert result["ci_low"] == 1
+    assert result["ci_high"] == 1
+
+
+def test_alpha_report_handles_empty_units():
+    result = report([], iterations=2)
+
+    assert result == {
+        "alpha": None,
+        "ci_low": None,
+        "ci_high": None,
+        "valid": 0,
+        "n_units": 0,
+    }

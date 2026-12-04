@@ -2,6 +2,7 @@ PYTHON ?= python
 
 DOCUMENTS ?= data/documents.jsonl
 SEEDS ?= data/seed_corpus.jsonl
+CALIBRATION ?= data/calibration.json
 L1_UNITS ?= data/l1_units.jsonl
 L1_DUPLICATES ?= reports/duplicates.json
 CASCADE_OUTPUT ?= data/l1_instances.jsonl
@@ -11,8 +12,16 @@ ALPHA_INPUT ?= data/alpha_units.jsonl
 ALPHA_OUTPUT ?= reports/alpha.json
 SWEEP_INPUT ?= data/gold_cascade.csv
 SWEEP_OUTPUT ?= reports/threshold_sweep.json
+CODING_PACK ?= data/coding_pack.csv
+DEFINITION_SHEET ?= data/definitions.csv
+CODER_PACK_INPUT ?= data/documents_synth.jsonl
+CODER_PACK_DIR ?= pack
+CODERS_PER_LANG ?= 3
+CODER_RETURNS_DIR ?= $(CODER_PACK_DIR)/returns
+CALIBRATION_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/calib_*.csv)
+MAIN_CODER_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/main_*.csv)
 
-.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test run_l1 run_cascade run_l3 alpha_eval threshold_sweep triage
+.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test run_l1 run_cascade run_l3 alpha_eval close_gates gates threshold_sweep triage coding_pack definition_sheet coder_pack check_calibration ingest_coding adjudicate build_gold_coding pack calib-check ingest
 
 frames:
 	$(PYTHON) -m cogobs.cli frames
@@ -45,7 +54,7 @@ run_l1:
 	$(PYTHON) tools/run_l1.py --input $(DOCUMENTS) --units-output $(L1_UNITS) --duplicates-output $(L1_DUPLICATES)
 
 run_cascade:
-	$(PYTHON) tools/run_cascade.py --documents $(L1_UNITS) --seeds $(SEEDS) --output $(CASCADE_OUTPUT)
+	$(PYTHON) tools/run_cascade.py --documents $(L1_UNITS) --seeds $(SEEDS) --calibration $(CALIBRATION) --output $(CASCADE_OUTPUT)
 
 run_l3:
 	$(PYTHON) tools/run_l3.py --input $(L3_INPUT) --output $(L3_OUTPUT)
@@ -53,8 +62,41 @@ run_l3:
 alpha_eval:
 	$(PYTHON) tools/alpha_eval.py --input $(ALPHA_INPUT) --output $(ALPHA_OUTPUT)
 
+close_gates:
+	$(PYTHON) tools/close_gates.py --items $(CODER_PACK_DIR)/items.csv --input data/coding_main.csv --output $(ALPHA_OUTPUT)
+
+gates: close_gates
+	$(PYTHON) tools/decide_gates.py --output data/gates.json
+
 threshold_sweep:
 	$(PYTHON) tools/sweep_thresholds.py --input $(SWEEP_INPUT) --output $(SWEEP_OUTPUT)
 
 triage:
 	$(PYTHON) tools/triage.py --queue-size $(QUEUE_SIZE)
+
+coding_pack:
+	$(PYTHON) tools/make_coding_pack.py --input $(DOCUMENTS) --output $(CODING_PACK)
+
+definition_sheet:
+	$(PYTHON) tools/make_definition_sheet.py --output $(DEFINITION_SHEET)
+
+coder_pack:
+	$(PYTHON) tools/make_coder_pack.py --input $(CODER_PACK_INPUT) --output-dir $(CODER_PACK_DIR) --coders-per-lang $(CODERS_PER_LANG)
+
+check_calibration:
+	$(PYTHON) tools/check_calibration.py --key $(CODER_PACK_DIR)/calib_key.csv $(CALIBRATION_SHEETS)
+
+ingest_coding:
+	$(PYTHON) tools/ingest_coding.py --items $(CODER_PACK_DIR)/items.csv --passed data/calib_passed.json $(MAIN_CODER_SHEETS)
+
+adjudicate:
+	$(PYTHON) tools/adjudicate.py --input data/coding_main.csv --output data/adjudication.csv
+
+build_gold_coding:
+	$(PYTHON) tools/build_gold_coding.py --input data/adjudication.csv --output data/coding_gold.json
+
+pack: coder_pack
+
+calib-check: check_calibration
+
+ingest: ingest_coding

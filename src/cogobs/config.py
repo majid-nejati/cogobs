@@ -193,17 +193,19 @@ def validate(cfg: dict[str, Any]) -> None:
         raise ValueError("config.cost must define non-negative c_fp, c_fn, and c_queue")
 
     gates = cfg.get("gates")
-    gate_names = {"alpha_min", "u_p_given_v_min"}
-    if not isinstance(gates, dict) or not gate_names <= gates.keys():
-        raise ValueError("config.gates must define alpha_min and u_p_given_v_min")
-    if any(
-        not isinstance(gates[key], (int, float))
-        or isinstance(gates[key], bool)
-        or not isfinite(gates[key])
-        or not 0 <= gates[key] <= 1
-        for key in gate_names
+    if not isinstance(gates, dict) or not {"alpha_min", "min_support"} <= gates.keys():
+        raise ValueError("config.gates must define alpha_min and min_support")
+    alpha_min = gates["alpha_min"]
+    if (
+        not isinstance(alpha_min, (int, float))
+        or isinstance(alpha_min, bool)
+        or not isfinite(alpha_min)
+        or not 0 <= alpha_min <= 1
     ):
-        raise ValueError("config.gates values must be finite and between 0 and 1")
+        raise ValueError("config.gates.alpha_min must be finite and between 0 and 1")
+    min_support = gates["min_support"]
+    if type(min_support) is not int or min_support < 0:
+        raise ValueError("config.gates.min_support must be a non-negative integer")
 
     backend = cfg.get("backend")
     if not isinstance(backend, dict):
@@ -233,6 +235,8 @@ def validate(cfg: dict[str, Any]) -> None:
             raise ValueError("config.l3.boot must be a positive integer")
         if type(l3["min_boot_valid"]) is not int or l3["min_boot_valid"] < 1:
             raise ValueError("config.l3.min_boot_valid must be a positive integer")
+        if l3["min_boot_valid"] > l3["boot"]:
+            raise ValueError("config.l3.min_boot_valid cannot exceed boot")
         if (
             not isinstance(l3["min_lift"], (int, float))
             or isinstance(l3["min_lift"], bool)

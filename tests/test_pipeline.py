@@ -1,12 +1,14 @@
 import json
 
 from cogobs.calib import select_thresholds
+from cogobs.calib.isotonic import IsotonicCalibrator
 from cogobs.config import load, thresholds_for
 from cogobs.eval import bootstrap_alpha, family_eval, threshold_sweep
 from cogobs.l1 import deduplicate, extract_units
 from cogobs.l2.cascade import Cascade
 from cogobs.l2.embed import AnchorEmbedder
 from cogobs.l2.gates import Gate, GateBoard
+from cogobs.l2.knn import Neighbor
 from cogobs.l2.rules import apply
 from cogobs.l3 import cooccurrence_edges, group_windows
 from cogobs.ops import load_state, save_state, select_mode
@@ -50,39 +52,50 @@ def test_rule_order_is_stable_and_matching_is_case_insensitive():
     assert [hit.vector for hit in hits] == ["V1.1", "V13.2"]
 
 
-def test_unverified_or_edge_gate_does_not_allow_predictions():
+def test_family_gate_inheritance_and_exact_vector_override():
     board = GateBoard(
         [
             Gate(
-                "V1.1", "fa", alpha=0.9, ci_low=0.6, ci_high=0.95, u_p_given_v=0.9
+                "V1",
+                "fa",
+                alpha=0.6,
+                ci_low=0.5,
+                ci_high=0.7,
+                support=20,
             ),
             Gate(
-                "V1.2", "fa", alpha=0.9, ci_low=0.8, ci_high=0.95, u_p_given_v=0.9
+                "V1",
+                "fa",
+                alpha=0.9,
+                ci_low=0.8,
+                ci_high=0.95,
+                scope="vector",
+                vector="V1.1",
+                support=20,
             ),
         ]
     )
 
-    assert board.state("V1.1", "fa") == "edge"
-    assert not board.allows("V1.1", "fa")
-    assert board.allows("V1.2", "fa")
-    assert board.state("V1.3", "fa") == "unverified"
-    assert not board.allows("V1.3", "fa")
+    assert board.resolve("V1.1", "fa") == ("open", "exact")
+    assert board.resolve("V1.2", "fa") == ("closed", "inherited")
+    assert board.product_ready("V1.1", "fa")
+    assert not board.product_ready("V1.2", "fa")
+    assert board.closed_families("fa") == {"V1"}
+    assert board.state("V2.1", "fa") == "unverified"
+    assert board.allows("V2.1", "fa")
     assert GateBoard([Gate("V1.4", "fa", alpha=0.9)]).state("V1.4", "fa") == "unverified"
     assert GateBoard(
-        [Gate("V1.5", "fa", alpha=0.9, ci_low=0.8, u_p_given_v=0.6)]
-    ).state("V1.5", "fa") == "closed"
-    assert GateBoard(
-        [Gate("V1.6", "fa", alpha=0.9, u_p_given_v=0.9)]
-    ).state("V1.6", "fa") == "unverified"
+        [Gate("V1", "fa", alpha=0.9, support=20)]
+    ).state("V1.6", "fa") == "edge"
 
 
-def test_cascade_keeps_unverified_candidates_unaccepted():
+def test_unverified_candidate_is_displayed_but_not_product_ready():
     class EmptyKNN:
         def top(self, _lang, _text, k):
             assert _lang == "en"
             assert _text == "everyone says"
-            assert k == 5
-            return []
+            assert k in (3, 4)
+            return [Neighbor("V8.1", 0.8)]
 
     class NoopLLM:
         def classify(self, _lang, _text, _candidates):
@@ -90,12 +103,99 @@ def test_cascade_keeps_unverified_candidates_unaccepted():
             assert _text == "everyone says"
             return dict.fromkeys(_candidates, 0.0)
 
-    cascade = Cascade(EmptyKNN(), NoopLLM(), GateBoard(), load("config/dev.yaml"))
+    calibrator = IsotonicCalibrator({"V8|en": [[0.0, 0.0], [1.0, 1.0]]})
+    cascade = Cascade(
+        EmptyKNN(), NoopLLM(), calibrator, GateBoard(), 0.3, 0.7
+    )
 
-    coding = cascade.classify("en", "everyone says")[0]
+    codings, dropped = cascade.code("en", "everyone says")
+    coding = codings[0]
     assert coding.vector == "V8.1"
-    assert coding.decision == "positive"
-    assert coding.gate_state == "unverified"
+    assert coding.p_raw == 0.88
+    assert coding.strong
+    assert not coding.abstained
+    assert coding.gate_source == "none"
+    assert coding.visible
+    assert coding.gate == "unverified"
+    assert dropped == set()
+    record = cascade.as_record("doc-1", "en", "everyone says")
+    assert record["accepted"] == ["V8.1"]
+    assert record["product_ready"] == []
+
+
+def test_inherited_open_gate_is_visible_but_not_product_ready():
+    class EmptyKNN:
+        def top(self, _lang, _text, k):
+            return [Neighbor("V8.1", 0.8)]
+
+    class NoopLLM:
+        def classify(self, _lang, _text, candidates):
+            return dict.fromkeys(candidates, 0.0)
+
+    gates = GateBoard(
+        [Gate("V8", "en", alpha=0.9, ci_low=0.8, support=20)]
+    )
+    calibrator = IsotonicCalibrator({"V8|en": [[0.0, 0.0], [1.0, 1.0]]})
+    cascade = Cascade(
+        EmptyKNN(), NoopLLM(), calibrator, gates, 0.3, 0.7
+    )
+
+    record = cascade.as_record("doc-1", "en", "everyone says")
+    coding = record["codings"][0]
+
+    assert coding["visible"]
+    assert coding["gate"] == "open"
+    assert coding["gate_source"] == "inherited"
+    assert record["accepted"] == ["V8.1"]
+    assert record["strong"] == ["V8.1"]
+    assert record["product_ready"] == []
+
+
+def test_cascade_marks_only_candidates_with_closed_exact_gates_hidden():
+    class EmptyKNN:
+        def top(self, _lang, _text, k):
+            return [Neighbor("V1.1", 0.8), Neighbor("V13.2", 0.8)]
+
+    class NoopLLM:
+        def classify(self, _lang, _text, candidates):
+            return dict.fromkeys(candidates, 0.0)
+
+    gates = GateBoard(
+        [
+            Gate(
+                "V1",
+                "en",
+                alpha=0.4,
+                ci_low=0.3,
+                scope="vector",
+                vector="V1.1",
+                support=20,
+            ),
+            Gate("V13", "en", alpha=0.9, ci_low=0.8, support=20),
+        ]
+    )
+    calibrator = IsotonicCalibrator(
+        {
+            "V1|en": [[0.0, 0.0], [1.0, 1.0]],
+            "V13|en": [[0.0, 0.0], [1.0, 1.0]],
+        }
+    )
+    cascade = Cascade(
+        EmptyKNN(), NoopLLM(), calibrator, gates, 0.3, 0.7
+    )
+
+    codings, dropped = cascade.code("en", "EVERY 11 MINUTES")
+
+    assert [coding.vector for coding in codings] == ["V1.1", "V13.2"]
+    assert not codings[0].visible
+    assert codings[1].gate == "open"
+    assert codings[1].gate_source == "inherited"
+    assert codings[1].visible
+    assert dropped == {"V1"}
+    record = cascade.as_record("doc-2", "en", "EVERY 11 MINUTES")
+    assert record["hidden"] == ["V1.1"]
+    assert record["gated_out"] == ["V1"]
+    assert record["accepted"] == ["V13.2"]
 
 
 def test_gate_board_reads_explicit_unverified_state(tmp_path):
@@ -106,6 +206,40 @@ def test_gate_board_reads_explicit_unverified_state(tmp_path):
     )
 
     assert GateBoard.from_file(gate_path).state("V1.1", "fa") == "unverified"
+
+
+def test_gate_board_loads_family_records_and_prefers_exact_vector(tmp_path):
+    gate_path = tmp_path / "gates.json"
+    gate_path.write_text(
+        json.dumps(
+            {
+                "V1|fa": {
+                    "family": "V1",
+                    "lang": "fa",
+                    "alpha": 0.9,
+                    "ci": [0.8, 0.95],
+                    "support": 20,
+                    "state": "open",
+                },
+                "V1.1|fa": {
+                    "family": "V1",
+                    "vector": "V1.1",
+                    "scope": "vector",
+                    "lang": "fa",
+                    "alpha": 0.9,
+                    "ci": [0.6, 0.95],
+                    "support": 20,
+                    "state": "edge",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    board = GateBoard.from_file(gate_path)
+
+    assert board.resolve("V1.1", "fa") == ("edge", "exact")
+    assert board.resolve("V1.2", "fa") == ("open", "inherited")
 
 
 def test_l1_deduplicates_normalized_text_and_extracts_units():
@@ -133,15 +267,36 @@ def test_l3_edge_requires_supporting_distinct_documents():
         {"id": "c", "vectors": []},
     ]
 
-    assert cooccurrence_edges(documents, min_docs=2) == [
+    edges = cooccurrence_edges(
+        documents,
+        min_docs=2,
+        boot=100,
+        min_boot_valid=20,
+    )
+    assert edges == [
         {
             "source": "V1.1",
             "target": "V2.1",
             "docs": 2,
             "lift": 1.5,
             "antagonism": 0.0,
+            "ci_low": 1.0,
+            "ci_high": 3.0,
+            "boot_valid": 99,
         }
     ]
+    assert edges == cooccurrence_edges(
+        documents,
+        min_docs=2,
+        boot=100,
+        min_boot_valid=20,
+    )
+    assert cooccurrence_edges(
+        documents,
+        min_docs=2,
+        boot=100,
+        min_boot_valid=100,
+    ) == []
 
 
 def test_windowing_and_family_metrics_are_deterministic():
@@ -160,6 +315,13 @@ def test_windowing_and_family_metrics_are_deterministic():
     assert family_eval({}, {"unit": {"V1"}})["V1"]["f1"] == 0.0
     assert bootstrap_alpha([["a", "a"], ["b", "b"]], iterations=20)["valid"] > 0
     assert threshold_sweep([(0.9, True)])[0]["coverage"] == 1.0
+
+
+def test_alpha_bootstrap_rejects_non_integer_iterations():
+    import pytest
+
+    with pytest.raises(ValueError, match="positive integer"):
+        bootstrap_alpha([["a", "b"]], iterations=1.5)
 
 
 def test_calibration_sweep_and_triage_state(tmp_path):

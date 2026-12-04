@@ -53,6 +53,8 @@ def main() -> None:
             min_docs=settings["min_docs"],
             min_lift=settings["min_lift"],
             max_antag=settings["max_antag"],
+            boot=settings["boot"],
+            min_boot_valid=settings["min_boot_valid"],
         ):
             edges.append({"window": index, **edge})
 

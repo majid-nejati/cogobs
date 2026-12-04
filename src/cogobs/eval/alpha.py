@@ -12,8 +12,10 @@ def bootstrap_alpha(
     iterations: int = 500,
     seed: int = 13,
 ) -> dict[str, float | int | None]:
-    if iterations < 1:
-        raise ValueError("iterations must be positive")
+    if type(iterations) is not int or iterations < 1:
+        raise ValueError("iterations must be a positive integer")
+    if type(seed) is not int:
+        raise ValueError("seed must be an integer")
     point = nominal_alpha(codings)
     if point is None or not codings:
         return {"alpha": point, "ci_low": None, "ci_high": None, "valid": 0}
@@ -34,4 +36,18 @@ def bootstrap_alpha(
         "ci_low": round(samples[low_index], 4),
         "ci_high": round(samples[high_index], 4),
         "valid": len(samples),
+    }
+
+
+def report(
+    codings: Sequence[Sequence[Hashable | None]],
+    *,
+    iterations: int = 500,
+    seed: int = 13,
+) -> dict[str, float | int | None]:
+    """Return point alpha, bootstrap interval, and unit count."""
+    result = bootstrap_alpha(codings, iterations=iterations, seed=seed)
+    return {
+        **result,
+        "n_units": len(codings),
     }
