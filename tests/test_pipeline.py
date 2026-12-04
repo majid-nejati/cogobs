@@ -108,7 +108,7 @@ def test_unverified_candidate_is_displayed_but_not_product_ready():
         EmptyKNN(), NoopLLM(), calibrator, GateBoard(), 0.3, 0.7
     )
 
-    codings, dropped = cascade.code("en", "everyone says")
+    codings = cascade.code("en", "everyone says")
     coding = codings[0]
     assert coding.vector == "V8.1"
     assert coding.p_raw == 0.88
@@ -117,7 +117,7 @@ def test_unverified_candidate_is_displayed_but_not_product_ready():
     assert coding.gate_source == "none"
     assert coding.visible
     assert coding.gate == "unverified"
-    assert dropped == set()
+    assert all(coding.visible for coding in codings)
     record = cascade.as_record("doc-1", "en", "everyone says")
     assert record["accepted"] == ["V8.1"]
     assert record["product_ready"] == []
@@ -184,14 +184,14 @@ def test_cascade_marks_only_candidates_with_closed_exact_gates_hidden():
         EmptyKNN(), NoopLLM(), calibrator, gates, 0.3, 0.7
     )
 
-    codings, dropped = cascade.code("en", "EVERY 11 MINUTES")
+    codings = cascade.code("en", "EVERY 11 MINUTES")
 
     assert [coding.vector for coding in codings] == ["V1.1", "V13.2"]
     assert not codings[0].visible
     assert codings[1].gate == "open"
     assert codings[1].gate_source == "inherited"
     assert codings[1].visible
-    assert dropped == {"V1"}
+    assert [coding.family for coding in codings if not coding.visible] == ["V1"]
     record = cascade.as_record("doc-2", "en", "EVERY 11 MINUTES")
     assert record["hidden"] == ["V1.1"]
     assert record["gated_out"] == ["V1"]

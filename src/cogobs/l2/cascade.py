@@ -115,14 +115,11 @@ class Cascade:
                     raw.append((vector, probability, "llm"))
         return raw
 
-    def code(self, lang: str, text: str) -> tuple[list[Coding], set[str]]:
+    def code(self, lang: str, text: str) -> list[Coding]:
         output: list[Coding] = []
-        dropped: set[str] = set()
         for vector, probability, method in self._raw(lang, text):
             family = vector.split(".", 1)[0]
             state, source = self.gates.resolve(vector, lang)
-            if state == "closed":
-                dropped.add(family)
             calibrated = self.cal.apply(family, lang, probability)
             output.append(
                 Coding(
@@ -140,10 +137,11 @@ class Cascade:
                 )
             )
         output.sort(key=lambda coding: (-coding.p_calibrated, coding.vector))
-        return output, dropped
+        return output
 
     def as_record(self, item_id: str, lang: str, text: str) -> dict:
-        codings, dropped = self.code(lang, text)
+        codings = self.code(lang, text)
+        hidden = [coding for coding in codings if not coding.visible]
         return {
             "item_id": item_id,
             "lang": lang,
@@ -170,9 +168,7 @@ class Cascade:
                 and coding.visible
                 and self.gates.product_ready(coding.vector, lang)
             ],
-            "hidden": [
-                coding.vector for coding in codings if not coding.visible
-            ],
-            "gated_out": sorted(dropped),
+            "hidden": [coding.vector for coding in hidden],
+            "gated_out": sorted({coding.family for coding in hidden}),
             "degraded": any(coding.degraded for coding in codings),
         }

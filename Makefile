@@ -3,6 +3,8 @@ PYTHON ?= python
 DOCUMENTS ?= data/documents.jsonl
 SEEDS ?= data/seed_corpus.jsonl
 CALIBRATION ?= data/calibration.json
+CALIBRATION_PAIRS ?= data/calibration_pairs.json
+CALIBRATION_REPORT ?= reports/calibration_fit.json
 L1_UNITS ?= data/l1_units.jsonl
 L1_DUPLICATES ?= reports/duplicates.json
 CASCADE_OUTPUT ?= data/l1_instances.jsonl
@@ -21,7 +23,7 @@ CODER_RETURNS_DIR ?= $(CODER_PACK_DIR)/returns
 CALIBRATION_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/calib_*.csv)
 MAIN_CODER_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/main_*.csv)
 
-.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test run_l1 run_cascade run_l3 alpha_eval close_gates gates threshold_sweep triage coding_pack definition_sheet coder_pack check_calibration ingest_coding adjudicate build_gold_coding pack calib-check ingest
+.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test run_l1 run_cascade run_l3 alpha_eval close_gates gates threshold_sweep triage coding_pack definition_sheet coder_pack check_calibration ingest_coding adjudicate build_gold_coding pack calib-check ingest fit_calibration
 
 frames:
 	$(PYTHON) -m cogobs.cli frames
@@ -55,6 +57,9 @@ run_l1:
 
 run_cascade:
 	$(PYTHON) tools/run_cascade.py --documents $(L1_UNITS) --seeds $(SEEDS) --calibration $(CALIBRATION) --output $(CASCADE_OUTPUT)
+
+fit_calibration:
+	$(PYTHON) tools/fit_calibration.py --input $(CALIBRATION_PAIRS) --output $(CALIBRATION) --report $(CALIBRATION_REPORT)
 
 run_l3:
 	$(PYTHON) tools/run_l3.py --input $(L3_INPUT) --output $(L3_OUTPUT)

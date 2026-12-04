@@ -30,8 +30,11 @@ an L2 rules/retrieval/LLM cascade with fail-closed calibration gates
 helpers (`cogobs.ops`), and calibration, alpha, family, and threshold-sweep
 metrics (`cogobs.calib`, `cogobs.eval`). Operational entry points are available
 through `make run_l1`, `make run_cascade`, `make run_l3`, `make alpha_eval`, and
-`make threshold_sweep`. `make coding_pack` creates a blinded CSV stratified by
-taxonomy family and language, while `make definition_sheet` adds taxonomy
+`make threshold_sweep`. `make fit_calibration` fits family-language calibration
+curves from `data/calibration_pairs.json`, writes `data/calibration.json`, and
+reports holdout results to `reports/calibration_fit.json`; cells with fewer
+than 20 fit samples are skipped. `make coding_pack` creates a blinded CSV
+stratified by taxonomy family and language, while `make definition_sheet` adds taxonomy
 definitions and sibling examples. `make coder_pack` creates separate item,
 calibration, main, answer-key, definition, and instruction files under
 `pack/`; it also stores the private `item_id`→`doc_id` map in
@@ -62,10 +65,10 @@ The commands that evaluate real data require corresponding user-provided files:
 alpha-unit JSONL, or a score CSV. These inputs are not included here. The
 repository still has only a one-vector demonstration taxonomy and no validated
 evaluation corpus or human annotations; therefore it cannot produce validated
-gates or meaningful production results. `run_cascade` requires a
-`data/calibration.json` artifact and fails explicitly if the artifact or a
-family-language curve is missing; it never silently treats raw scores as
-calibrated. A missing or unverified gate still prevents production acceptance.
+gates or meaningful production results. `run_cascade` requires a valid
+`data/calibration.json` artifact. Unfitted family-language cells use identity
+calibration, while missing or unverified gates still prevent production
+acceptance.
 Cascade v4 records visible candidates in `accepted`; only strong candidates
 with an exact open vector gate appear in `product_ready`. Closed candidates are
 retained as hidden records and their families are listed in `gated_out`.
@@ -83,12 +86,20 @@ a `vectors` list; alpha rows use a `labels` list. Gate entries may be keyed by
 meet `config.gates.alpha_min`, support is sufficient, and the evaluation report
 marks the cell usable.
 
-The isotonic calibration artifact has `version: 1` and a `curves` object keyed
-by `family|lang`. Each curve is an ordered list of `[raw_score, probability]`
-pairs; raw scores must increase and calibrated probabilities must be
-non-decreasing. Scores between points are linearly interpolated and values
-outside the range use the nearest endpoint. Override the artifact path with
-`make run_cascade CALIBRATION=path/to/calibration.json`.
+Calibration pairs are a JSON object keyed by `family|lang`; each cell contains
+separate `fit` and `holdout` lists of `[raw_score, label]` pairs. The report
+includes total `holdout_n`, per-cell and aggregate Brier scores for calibrated
+and raw predictions, plus fitted and skipped cells. `make fit_calibration` fits
+a curve only when the cell has at least 20 fit samples and writes the v2
+registry as a direct mapping from `family|lang` to ordered
+`[raw_score, probability]` points. A legacy flat list is treated as fit-only
+data with no holdout.
+`run_cascade` also accepts legacy v1 artifacts with `version: 1` and a `curves`
+object. Raw scores must increase and calibrated probabilities must be
+non-decreasing; values between points are linearly interpolated and scores
+outside the range use the nearest endpoint. Override paths with
+`make fit_calibration CALIBRATION_PAIRS=path/to/pairs.json CALIBRATION=path/to/calibration.json CALIBRATION_REPORT=path/to/report.json`
+and `make run_cascade CALIBRATION=path/to/calibration.json`.
 
 The pgvector backend requires applying [migrations/001_seed_vec.sql](./migrations/001_seed_vec.sql)
 to a PostgreSQL database with pgvector installed. The default local backend is

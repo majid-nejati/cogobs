@@ -3,11 +3,11 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from cogobs.calib.isotonic import IsotonicCalibrator
 from cogobs.config import load as load_config
 from cogobs.config import thresholds_for
 from cogobs.config import validate as validate_config
 from cogobs.l2.backends import build_embedder, build_gates, build_index, build_llm
+from cogobs.l2.calibrate import CalibratorRegistry
 from cogobs.l2.cascade import Cascade
 from cogobs.l2.knn import KNN
 from cogobs.taxonomy.loader import load as load_taxonomy
@@ -83,7 +83,7 @@ def main() -> None:
     index = build_index(config, embedder)
     knn = KNN.from_seeds(embedder, _seeds(args.seeds), index=index)
     gates = build_gates(config, str(args.gates))
-    calibrator = IsotonicCalibrator.from_file(args.calibration)
+    calibrator = CalibratorRegistry.load(args.calibration)
     llm = build_llm(config)
     initial_floor, initial_ceiling = thresholds_for(
         config, config["langs"][0], args.mode
@@ -149,7 +149,7 @@ def main() -> None:
         "effective_thresholds": effective_thresholds,
         "gate_board": gates.as_report(),
         "gated_out": dict(gated),
-        "calibrated_cells": calibrator.fitted(),
+        "calibrated_cells": len(calibrator.fitted()),
         "embed_cache_hit_rate": getattr(embedder, "hit_rate", None),
     }
     args.summary.parent.mkdir(parents=True, exist_ok=True)

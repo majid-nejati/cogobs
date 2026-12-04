@@ -47,9 +47,7 @@ def test_cli_separates_visible_from_product_ready(tmp_path):
         encoding="utf-8",
     )
     calibration.write_text(
-        json.dumps(
-            {"version": 1, "curves": {"V8|en": [[0.0, 0.0], [1.0, 1.0]]}}
-        ),
+        json.dumps({"V8|en": [[0.0, 0.0], [1.0, 1.0]]}),
         encoding="utf-8",
     )
     env = os.environ.copy()
