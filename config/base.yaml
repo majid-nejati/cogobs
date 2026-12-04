@@ -4,21 +4,31 @@ langs: [fa, ar, en]
 abstain:
   floor: 0.30
   ceiling: 0.70
-  triage_mode: normal
+  thresholds_file: config/thresholds.yaml
   triage_modes:
-    calm:   {floor: 0.40, ceiling: 0.80, sla_hours: 48}
-    normal: {floor: 0.30, ceiling: 0.70, sla_hours: 24}
-    surge:  {floor: 0.18, ceiling: 0.60, sla_hours: 4}
+    calm:   {delta: 0.10, sla_hours: 48}
+    normal: {delta: 0.00, sla_hours: 24}
+    surge:  {delta: -0.12, sla_hours: 4}
   queue_alert_threshold: 200
 
 cost: {c_fp: 1.0, c_fn: 6.0, c_queue: 0.4}
 
 gates: {alpha_min: 0.67, u_p_given_v_min: 0.70}
 
+l3:
+  window_hours: 6
+  min_docs: 2
+  min_lift: 1.5
+  max_antag: 0.67
+  boot: 500
+  min_boot_valid: 20
+
 backend:
   embedder: anchor
   llm: mock
+  index: linear
   embed_url: "http://127.0.0.1:8100/embed"
   embed_dim: 1024
   llm_url: "http://127.0.0.1:8101/classify"
   llm_budget: 5000
+  cache_dir: ".cache/embed"

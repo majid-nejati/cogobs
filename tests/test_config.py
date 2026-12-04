@@ -36,7 +36,8 @@ def test_config_inheritance_merges_nested_mappings(tmp_path):
 
 def test_config_validation_rejects_invalid_abstain_thresholds():
     config = load(str(ROOT / "config" / "dev.yaml"))
-    config["abstain"]["triage_modes"]["normal"]["floor"] = 0.8
+    config["abstain"]["floor"] = 0.8
+    config["abstain"]["ceiling"] = 0.7
 
-    with pytest.raises(ValueError, match="floor < ceiling"):
+    with pytest.raises(ValueError, match="base thresholds"):
         validate(config)
