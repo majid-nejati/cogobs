@@ -10,6 +10,30 @@ taxonomy; it does not include a validated evaluation dataset or a model.
 python -m pip install -e ".[dev]"
 ```
 
+The local embedding server requires the optional dependency:
+
+```shell
+python -m pip install -e ".[embed-server]"
+python services/embed_server.py
+```
+
+The server runs in Hugging Face offline mode; the configured model must already
+be available locally.
+
+The local classification server requires its optional dependencies and a
+locally available model:
+
+```shell
+python -m pip install -e ".[llm-server]"
+python services/llm_server.py
+```
+
+It also runs in Hugging Face offline mode and binds only to localhost.
+
+Embedding and classification responses are cached locally under `.cache/embed`
+and `.cache/llm`. Set `backend.embed_model_id` or `backend.llm_model_id` when
+the served model changes; cache keys include these identities.
+
 ## Local scaffold commands
 
 - `make bootstrap` checks the development config and taxonomy and writes

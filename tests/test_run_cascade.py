@@ -4,6 +4,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from cogobs.config import load as load_config
+from cogobs.l2.fingerprint import compute
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "tools" / "run_cascade.py"
 
@@ -93,3 +96,129 @@ def test_cli_separates_visible_from_product_ready(tmp_path):
     assert summary_record["product_ready"] == 0
     assert summary_record["calibrated_cells"] == 1
     assert summary_record["gate_source_counts"] == {"inherited": 1}
+
+
+def test_unavailable_backend_exits_before_running_cascade(tmp_path):
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        f'extends: "{(ROOT / "config" / "dev.yaml").as_posix()}"\n'
+        "backend:\n"
+        "  embedder: http\n"
+        '  health_url: "http://127.0.0.1:9/health"\n',
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    existing_pythonpath = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = str(ROOT / "src") + (
+        os.pathsep + existing_pythonpath if existing_pythonpath else ""
+    )
+    env["PYTHONIOENCODING"] = "utf-8"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--config",
+            str(config),
+            "--documents",
+            str(tmp_path / "documents.jsonl"),
+            "--seeds",
+            str(tmp_path / "seeds.jsonl"),
+            "--output",
+            str(tmp_path / "predictions.jsonl"),
+        ],
+        cwd=ROOT,
+        env=env,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        text=True,
+    )
+
+    assert result.returncode == 1
+    assert "بک‌اند آماده نیست:" in result.stderr
+
+
+def _write_stale_fingerprint(tmp_path, config_path):
+    config = load_config(config_path)
+    fingerprint = compute(config, "old-embed-model", "old-llm-model")
+    data = tmp_path / "data"
+    data.mkdir(exist_ok=True)
+    (data / "backend_fingerprint.json").write_text(
+        json.dumps(
+            {
+                "fingerprint": fingerprint,
+                "embed_model": "old-embed-model",
+                "llm_model": "old-llm-model",
+                "at": "2026-01-01T00:00:00+00:00",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def _fingerprint_cli(tmp_path, config, allow_model_change=False):
+    env = os.environ.copy()
+    existing_pythonpath = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = str(ROOT / "src") + (
+        os.pathsep + existing_pythonpath if existing_pythonpath else ""
+    )
+    env["PYTHONIOENCODING"] = "utf-8"
+    args = [
+        sys.executable,
+        str(SCRIPT),
+        "--config",
+        str(config),
+        "--documents",
+        str(tmp_path / "documents.jsonl"),
+        "--seeds",
+        str(tmp_path / "seeds.jsonl"),
+        "--output",
+        str(tmp_path / "predictions.jsonl"),
+    ]
+    if allow_model_change:
+        args.append("--allow-model-change")
+    return subprocess.run(
+        args,
+        cwd=tmp_path,
+        env=env,
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        text=True,
+    )
+
+
+def _fingerprint_config(tmp_path):
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        f'extends: "{(ROOT / "config" / "dev.yaml").as_posix()}"\n'
+        "backend:\n"
+        "  embed_model_id: embed-v2\n"
+        "  llm_model_id: llm-v2\n",
+        encoding="utf-8",
+    )
+    return config
+
+
+def test_stale_backend_fingerprint_blocks_cascade(tmp_path):
+    config = _fingerprint_config(tmp_path)
+    _write_stale_fingerprint(tmp_path, config)
+
+    result = _fingerprint_cli(tmp_path, config)
+
+    assert result.returncode == 1
+    assert "پیکرهٔ بذر کهنه است" in result.stderr
+    assert "make fit_calibration" in result.stderr
+
+
+def test_allow_model_change_bypasses_fingerprint_guard(tmp_path):
+    config = _fingerprint_config(tmp_path)
+    _write_stale_fingerprint(tmp_path, config)
+    (tmp_path / "seeds.jsonl").write_text("", encoding="utf-8")
+
+    result = _fingerprint_cli(tmp_path, config, allow_model_change=True)
+
+    assert result.returncode == 1
+    assert "پیکرهٔ بذر کهنه است" not in result.stderr
+    assert "Seed file contains no usable examples" in result.stderr

@@ -22,8 +22,9 @@ CODERS_PER_LANG ?= 3
 CODER_RETURNS_DIR ?= $(CODER_PACK_DIR)/returns
 CALIBRATION_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/calib_*.csv)
 MAIN_CODER_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/main_*.csv)
+N ?= 1000
 
-.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test run_l1 run_cascade run_l3 alpha_eval close_gates gates threshold_sweep triage coding_pack definition_sheet coder_pack report_pack pack-report check_calibration ingest_coding adjudicate build_gold_coding pack calib-check ingest fit_calibration
+.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test run_l1 run_cascade run_l3 alpha_eval close_gates gates threshold_sweep triage coding_pack definition_sheet coder_pack report_pack pack-report backend-doctor backend-mock backend-real budget check_calibration ingest_coding adjudicate build_gold_coding pack calib-check ingest fit_calibration
 
 frames:
 	$(PYTHON) -m cogobs.cli frames
@@ -92,6 +93,18 @@ report_pack:
 	$(PYTHON) tools/report_pack.py --items $(CODER_PACK_DIR)/items.csv --returns $(CODER_RETURNS_DIR) --registry $(CODER_PACK_DIR)/coders.csv --passed data/calib_passed.json --output reports/pack_status.json --slots-per-lang $(CODERS_PER_LANG)
 
 pack-report: report_pack
+
+backend-doctor:
+	$(PYTHON) tools/backend_doctor.py
+
+backend-mock:
+	$(PYTHON) tools/switch_backend.py mock
+
+backend-real:
+	$(PYTHON) tools/switch_backend.py real
+
+budget:
+	$(PYTHON) tools/budget.py $(N)
 
 check_calibration:
 	$(PYTHON) tools/check_calibration.py --key $(CODER_PACK_DIR)/calib_key.csv $(CALIBRATION_SHEETS)

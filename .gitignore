@@ -29,6 +29,7 @@ data/adjudication.csv
 data/coding_gold.json
 data/pack_map.json
 data/triage_state.json
+data/backend_fingerprint.json
 /pack/
 !/pack/
 /pack/*

@@ -1,14 +1,23 @@
 import argparse
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
 from cogobs.config import load as load_config
 from cogobs.config import thresholds_for
 from cogobs.config import validate as validate_config
-from cogobs.l2.backends import build_embedder, build_gates, build_index, build_llm
+from cogobs.l2.backends import (
+    BackendUnavailable,
+    build_embedder,
+    build_gates,
+    build_index,
+    build_llm,
+)
+from cogobs.l2.backends import check as check_backend
 from cogobs.l2.calibrate import CalibratorRegistry
 from cogobs.l2.cascade import Cascade
+from cogobs.l2.fingerprint import mismatch
 from cogobs.l2.knn import KNN
 from cogobs.taxonomy.loader import load as load_taxonomy
 
@@ -74,10 +83,26 @@ def main() -> None:
         "--summary", type=Path, default=Path("reports/cascade_summary.json")
     )
     parser.add_argument("--mode", choices=("calm", "normal", "surge"), default="normal")
+    parser.add_argument("--allow-model-change", action="store_true")
     args = parser.parse_args()
 
     config = load_config(args.config)
     validate_config(config)
+    backend = config["backend"]
+    embed_model = backend.get("embed_model_id") or backend["embed_url"]
+    llm_model = backend.get("llm_model_id") or backend["llm_url"]
+    fingerprint_mismatch = mismatch(config, embed_model, llm_model)
+    if fingerprint_mismatch and not args.allow_model_change:
+        sys.exit(
+            f"{fingerprint_mismatch} — پیکرهٔ بذر کهنه است. "
+            "`make frames && make fit_calibration` یا --allow-model-change"
+        )
+    try:
+        check_backend(config)
+    except BackendUnavailable as error:
+        if hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8")
+        sys.exit(f"بک‌اند آماده نیست: {error}")
     taxonomy = load_taxonomy()
     embedder = build_embedder(config, taxonomy)
     index = build_index(config, embedder)

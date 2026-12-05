@@ -28,7 +28,13 @@ backend:
   llm: mock
   index: linear
   embed_url: "http://127.0.0.1:8100/embed"
+  health_url: "http://127.0.0.1:8100/health"
   embed_dim: 1024
+  embed_model_id: ""
   llm_url: "http://127.0.0.1:8101/classify"
+  llm_health_url: "http://127.0.0.1:8101/health"
   llm_budget: 5000
+  llm_model_id: ""
+  llm_cache_dir: ".cache/llm"
   cache_dir: ".cache/embed"
+  timeout_s: 30
