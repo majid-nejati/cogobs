@@ -37,9 +37,13 @@ than 20 fit samples are skipped. `make coding_pack` creates a blinded CSV
 stratified by taxonomy family and language, while `make definition_sheet` adds taxonomy
 definitions and sibling examples. `make coder_pack` creates separate item,
 calibration, main, answer-key, definition, and instruction files under
-`pack/`; it also stores the private `item_id`→`doc_id` map in
-`data/pack_map.json` and refuses to overwrite existing outputs. Vector labels
-are intentionally absent from `Task` and distributed item files. `make check_calibration
+`pack/`; it writes a coder-registry template to `pack/coders.csv`, stores the
+private `item_id`→`doc_id` map in `data/pack_map.json`, and refuses to overwrite
+existing outputs. Fill the registry with assigned coder IDs before running
+`make report_pack`, which writes per-cell completion, per-language coder
+coverage, missing registry slots, and calibration status to
+`reports/pack_status.json`. Vector labels are intentionally absent from `Task`
+and distributed item files. `make check_calibration
 CALIBRATION_SHEETS="pack/coder-a.csv pack/coder-b.csv"` writes a score report
 and `data/calib_passed.json`; it exits unsuccessfully if no coder passes.
 `make ingest_coding MAIN_CODER_SHEETS="pack/coder-a.csv pack/coder-b.csv"`

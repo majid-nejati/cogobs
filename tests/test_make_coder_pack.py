@@ -34,7 +34,7 @@ def taxonomy():
 
 
 def test_coder_pack_uses_source_ids_not_repeated_text_for_gold_mapping(
-    taxonomy, tmp_path
+    taxonomy, tmp_path, capsys
 ):
     docs = [
         {
@@ -83,6 +83,10 @@ def test_coder_pack_uses_source_ids_not_repeated_text_for_gold_mapping(
         encoding="utf-8-sig", newline=""
     ) as source:
         main_rows = list(csv.DictReader(source))
+    with (tmp_path / "pack" / "coders.csv").open(
+        encoding="utf-8-sig", newline=""
+    ) as source:
+        coder_registry = list(csv.DictReader(source))
     instructions = (tmp_path / "pack" / "instructions.md").read_text(
         encoding="utf-8"
     )
@@ -115,6 +119,11 @@ def test_coder_pack_uses_source_ids_not_repeated_text_for_gold_mapping(
     assert key == expected
     assert len(calib_rows) == 2
     assert len(main_rows) == 1
+    assert coder_registry == [
+        {"lang": "en", "slot": str(index), "coder_id": ""}
+        for index in range(1, 4)
+    ]
+    assert capsys.readouterr().out.splitlines() == ["3 جایگاه کدگذار"]
     assert all(row["coder_id"] == "" for row in calib_rows + main_rows)
     assert all(row["text"] == docs[0]["body"] for row in items)
     assert all("vectors" not in row for row in items)

@@ -8,6 +8,7 @@ from typing import Any
 from cogobs.coding.definitions import write_sheet
 from cogobs.coding.key import write_key
 from cogobs.coding.pack import Task, build_map, build_tasks, coverage
+from cogobs.coding.registry import write_template
 from cogobs.config import load as load_config
 from cogobs.taxonomy.loader import Taxonomy
 from cogobs.taxonomy.loader import load as load_taxonomy
@@ -76,6 +77,7 @@ def build_pack(
         "key": output_dir / "calib_key.csv",
         "definitions": output_dir / "definitions.csv",
         "instructions": output_dir / "instructions.md",
+        "registry": output_dir / "coders.csv",
     }
     coder_files: dict[Path, list[Task]] = {}
     for lang in langs:
@@ -105,6 +107,10 @@ def build_pack(
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "returns").mkdir(parents=True, exist_ok=True)
     map_path.parent.mkdir(parents=True, exist_ok=True)
+    n_slots = write_template(
+        langs, destinations["registry"], slots_per_lang=coders_per_lang
+    )
+    print(f"{n_slots} جایگاه کدگذار")
     with map_path.open("x", encoding="utf-8") as output:
         json.dump(pack_map, output, ensure_ascii=False, indent=2)
         output.write("\n")
