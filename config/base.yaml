@@ -15,6 +15,14 @@ cost: {c_fp: 1.0, c_fn: 6.0, c_queue: 0.4}
 
 gates: {alpha_min: 0.67, min_support: 15}
 
+l4:
+  seeding: 0.30
+  consolidation: 0.60
+  stage_margin: 0.05
+  up_runs: 3
+  down_runs: 3
+  pred_min_ti: 0.30
+
 l3:
   window_hours: 6
   min_docs: 2

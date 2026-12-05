@@ -24,7 +24,7 @@ CALIBRATION_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/calib_*.csv)
 MAIN_CODER_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/main_*.csv)
 N ?= 1000
 
-.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test run_l1 run_cascade run_l3 alpha_eval close_gates gates threshold_sweep triage coding_pack definition_sheet coder_pack report_pack pack-report backend-doctor backend-mock backend-real budget check_calibration ingest_coding adjudicate build_gold_coding pack calib-check ingest fit_calibration
+.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test run_l1 run_cascade run_l3 cascade l3 l4 stages predict ledger-report alpha_eval close_gates gates threshold_sweep triage coding_pack definition_sheet coder_pack report_pack pack-report backend-doctor backend-mock backend-real budget check_calibration ingest_coding adjudicate build_gold_coding pack calib-check ingest fit_calibration
 
 frames:
 	$(PYTHON) -m cogobs.cli frames
@@ -64,6 +64,23 @@ fit_calibration:
 
 run_l3:
 	$(PYTHON) tools/run_l3.py --input $(L3_INPUT) --output $(L3_OUTPUT)
+
+cascade: run_cascade
+
+l3: cascade
+	$(MAKE) run_l3
+
+l4: l3 cascade
+	mkdir -p reports && $(PYTHON) tools/run_l4.py --defer-stage-save --edges $(L3_OUTPUT) --cascade $(CASCADE_OUTPUT) && $(PYTHON) tools/trap_stages.py
+
+stages:
+	$(PYTHON) tools/trap_stages.py
+
+predict: l4
+	$(PYTHON) tools/predict.py --auto
+
+ledger-report:
+	mkdir -p reports && $(PYTHON) tools/ledger_report.py
 
 alpha_eval:
 	$(PYTHON) tools/alpha_eval.py --input $(ALPHA_INPUT) --output $(ALPHA_OUTPUT)

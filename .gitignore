@@ -14,6 +14,9 @@ data/l1_units.jsonl
 data/l1_instances.jsonl
 data/l3_edges.jsonl
 data/l3_edges.json
+data/traps.jsonl
+data/prediction_ledger.jsonl
+data/trap_stages.json
 data/alpha_units.jsonl
 data/cascade_predictions.jsonl
 data/gold_sim.csv
