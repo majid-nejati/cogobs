@@ -71,7 +71,7 @@ l3: cascade
 	$(MAKE) run_l3
 
 l4: l3 cascade
-	mkdir -p reports && $(PYTHON) tools/run_l4.py --defer-stage-save --edges $(L3_OUTPUT) --cascade $(CASCADE_OUTPUT) && $(PYTHON) tools/trap_stages.py
+	mkdir -p reports && $(PYTHON) tools/run_l4.py --edges $(L3_OUTPUT) --cascade $(CASCADE_OUTPUT) --documents $(DOCUMENTS) && $(PYTHON) tools/trap_stages.py
 
 stages:
 	$(PYTHON) tools/trap_stages.py

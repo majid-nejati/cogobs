@@ -125,8 +125,8 @@ def test_cli_uses_current_l3_and_cascade_schemas(tmp_path):
     assert result["dimensionality"]["ok"] in {True, False}
     assert result["ledger"]["n"] == 0
     assert any("construct/dismantle" in note for note in result["proxy_notes"])
-    saved_state = json.loads(state.read_text(encoding="utf-8"))
-    assert set(saved_state) == {trap["operation_id"] for trap in traps}
+    assert not state.exists()
+    assert all(trap["stage_source"] == "initial" for trap in traps)
 
 
 def test_cli_rejects_cascade_rows_without_vectors(tmp_path):
@@ -266,14 +266,37 @@ def test_cli_generates_traps_without_registering_predictions(tmp_path):
 
     trap = json.loads(output.read_text(encoding="utf-8").strip())
     assert trap["ti_raw"] >= 0.30
-    assert trap["stage"] == "consolidation"
-    assert json.loads(state.read_text(encoding="utf-8"))[trap["operation_id"]]["up"] == 0
+    assert trap["stage"] == "seeding"
+    assert trap["stage_source"] == "recorded"
+    assert json.loads(state.read_text(encoding="utf-8"))[trap["operation_id"]]["up"] == 2
     assert not ledger.exists()
     result = json.loads(report.read_text(encoding="utf-8"))
     assert result["ledger"]["n"] == 0
 
+    transitions = tmp_path / "stage_transitions.json"
+    subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "tools" / "trap_stages.py"),
+            "--traps",
+            str(output),
+            "--state",
+            str(state),
+            "--report",
+            str(transitions),
+            "--config",
+            str(config),
+        ],
+        cwd=ROOT,
+        env=env,
+        check=True,
+    )
+    updated_trap = json.loads(output.read_text(encoding="utf-8").strip())
+    assert updated_trap["stage"] == "consolidation"
+    assert json.loads(state.read_text(encoding="utf-8"))[trap["operation_id"]]["up"] == 0
 
-def test_defer_stage_save_leaves_hysteresis_state_for_stage_tool(tmp_path):
+
+def test_run_l4_does_not_advance_saved_hysteresis_state(tmp_path):
     edges = tmp_path / "edges.json"
     cascade = tmp_path / "cascade.jsonl"
     output = tmp_path / "traps.jsonl"
@@ -285,7 +308,10 @@ def test_defer_stage_save_leaves_hysteresis_state_for_stage_tool(tmp_path):
     )
     _write_jsonl(
         cascade,
-        [{"id": "u1", "doc_id": "d1", "vectors": ["V1.1", "V1.2"]}],
+        [
+            {"id": "u1", "doc_id": "d1", "vectors": ["V1.1", "V1.2"]},
+            {"id": "u2", "doc_id": "d2", "vectors": ["V1.1", "V1.2"]},
+        ],
     )
     state_data = {
         "op_V1.1_V1.2": {
@@ -318,7 +344,6 @@ def test_defer_stage_save_leaves_hysteresis_state_for_stage_tool(tmp_path):
             str(report),
             "--state",
             str(state),
-            "--defer-stage-save",
         ],
         cwd=ROOT,
         env=env,
@@ -330,3 +355,6 @@ def test_defer_stage_save_leaves_hysteresis_state_for_stage_tool(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert json.loads(state.read_text(encoding="utf-8")) == state_data
+    trap = json.loads(output.read_text(encoding="utf-8").strip())
+    assert trap["stage"] == "seeding"
+    assert trap["stage_source"] == "recorded"
