@@ -170,12 +170,13 @@ def main() -> None:
 
     config = load_config(args.config)
     validate_config(config)
+    taxonomy = load_taxonomy()
     gates = write_decisions(
         args.alpha,
         args.family_eval,
         args.output,
         config["gates"]["min_support"],
-        load_taxonomy(),
+        taxonomy,
     )
     for key, gate in sorted(gates.items()):
         print(
