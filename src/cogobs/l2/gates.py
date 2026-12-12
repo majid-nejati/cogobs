@@ -208,8 +208,8 @@ def _parse_gate(entry: Any) -> Gate:
         override = "unverified"
 
     derived = entry.get("derived")
-    if derived is not None and (not isinstance(derived, str) or not derived):
-        raise ValueError("Gate derived must be a non-empty string or null")
+    if derived not in (None, "family"):
+        raise ValueError(f"Unknown gate derivation: {derived}")
 
     return Gate(
         family=family,

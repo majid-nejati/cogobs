@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from cogobs.l2.gates import Gate, GateBoard
 
 
@@ -61,6 +63,30 @@ def test_derived_exact_gate_fails_strict_product_ready():
 
     assert board.product_ready("V5.1", "fa") is True
     assert board.product_ready("V5.1", "fa", strict=True) is False
+
+
+def test_from_file_rejects_unknown_derivation(tmp_path):
+    path = tmp_path / "g.json"
+    path.write_text(
+        json.dumps(
+            {
+                "V5.1|fa": {
+                    "family": "V5",
+                    "vector": "V5.1",
+                    "scope": "vector",
+                    "lang": "fa",
+                    "alpha": 0.9,
+                    "ci": [0.85, 0.95],
+                    "support": 40,
+                    "derived": "borrowed",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="Unknown gate derivation"):
+        GateBoard.from_file(path)
 
 
 def test_vector_exact_wins():
