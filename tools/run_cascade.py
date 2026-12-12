@@ -19,6 +19,7 @@ from cogobs.l2.calibrate import CalibratorRegistry
 from cogobs.l2.cascade import Cascade
 from cogobs.l2.fingerprint import mismatch
 from cogobs.l2.knn import KNN
+from cogobs.l2.prompt import PROMPT_VERSION
 from cogobs.taxonomy.loader import load as load_taxonomy
 
 
@@ -189,6 +190,11 @@ def main() -> None:
         "gated_out": dict(gated),
         "calibrated_cells": len(calibrator.fitted()),
         "embed_cache_hit_rate": getattr(embedder, "hit_rate", None),
+        "llm_calls": getattr(llm, "calls", None),
+        "llm_failures": getattr(llm, "failures", None),
+        "llm_short_circuits": getattr(llm, "short_circuits", None),
+        "llm_fallbacks": getattr(llm, "fallbacks", None),
+        "prompt_version": PROMPT_VERSION,
     }
     args.summary.parent.mkdir(parents=True, exist_ok=True)
     args.summary.write_text(
