@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 BANNER = "فرضیهٔ تحلیلی، نه ادعای اثبات‌شده"
+BANNER_PROVISIONAL = "نگاشت فرایند هدف بازبینی نشده — U(P|V) موقتی است"
 REQUIRED = {"map": "E1", "profile": "E1"}
 MIN_OPS_PER_CLAIM = 2
 
@@ -37,9 +38,13 @@ class Product:
     generated_at: str = field(
         default_factory=lambda: datetime.now(UTC).isoformat(timespec="seconds")
     )
+    provisional: bool = True
 
     def as_dict(self) -> dict:
-        return {**asdict(self), "banner": BANNER}
+        banner = BANNER + (
+            "\n" + BANNER_PROVISIONAL if self.provisional else ""
+        )
+        return {**asdict(self), "banner": banner}
 
 
 def new_id(kind: str) -> str:

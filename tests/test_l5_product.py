@@ -28,3 +28,14 @@ def test_published_when_all_e1():
 
 def test_banner_present():
     assert "فرضیهٔ تحلیلی" in prod([]).as_dict()["banner"]
+
+
+def test_provisional_banner_appended_by_default():
+    banner = prod([]).as_dict()["banner"]
+    assert "U(P|V)" in banner
+    assert banner.startswith("فرضیهٔ تحلیلی")
+
+
+def test_provisional_banner_omitted_when_cleared():
+    product = Product("p", "map", ["fa"], "E1", provisional=False)
+    assert "U(P|V)" not in product.as_dict()["banner"]
