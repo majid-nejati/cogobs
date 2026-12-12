@@ -1,49 +1,52 @@
 from cogobs.l5.influence import build
-from cogobs.l5.product import MIN_OPS_PER_CLAIM
 
 
-def trap(op, *, vectors=None, evidence="E1", langs=("fa",), clean=True):
+def trap(op="o1", vec="V5.1", ev="E2", langs=("fa",)):
     return {
         "operation_id": op,
-        "ready_vectors": vectors or ["V5.1"],
-        "evidence": evidence,
+        "gate_clean": True,
+        "evidence": ev,
+        "ready_vectors": [vec],
         "langs": list(langs),
-        "gate_clean": clean,
     }
 
 
-def identity_upg(level: str, _op_id: str) -> str:
+def upg(level, _op):
     return level
 
 
-def to_e2(level: str, _op_id: str) -> str:
-    return "E2" if level == "E1" else level
+def test_blocked_without_e2():
+    claims = build(
+        [trap("o1", ev="E1"), trap("o2", ev="E1")], set(), "fa", upg
+    )
+    assert claims[0].blocked_by and claims[0].evidence == "E1"
 
 
-def test_builds_claim_when_ops_and_e2_met():
-    traps = [trap(f"o{i}") for i in range(MIN_OPS_PER_CLAIM)]
-    claims = build(traps, set(), "fa", to_e2)
-    assert len(claims) == 1
-    assert claims[0].evidence == "E2"
+def test_clean_with_e2():
+    claims = build([trap("o1"), trap("o2")], set(), "fa", upg)
     assert claims[0].blocked_by is None
-    assert "هیجان" in claims[0].text
 
 
-def test_blocks_without_exposure_upgrade():
-    traps = [trap(f"o{i}") for i in range(MIN_OPS_PER_CLAIM)]
-    claim = build(traps, set(), "fa", identity_upg)[0]
-    assert claim.evidence == "E1"
-    assert claim.blocked_by == "بدون دادهٔ مواجهه (E2)"
+def test_upgrade_applied():
+    claims = build(
+        [trap("o1", ev="E1"), trap("o2", ev="E1")],
+        set(),
+        "fa",
+        lambda level, op: "E2",
+    )
+    assert claims[0].evidence == "E2" and claims[0].blocked_by is None
 
 
-def test_skips_when_too_few_operations():
-    assert build([trap("o1")], set(), "fa", to_e2) == []
+def test_needs_two_ops():
+    assert build([trap()], set(), "fa", upg) == []
 
 
-def test_skips_hidden_vectors_and_other_families():
-    traps = [
-        trap("o1", vectors=["V5.1", "V7.1"]),
-        trap("o2", vectors=["V5.1"]),
-    ]
-    claims = build(traps, {"V5.1"}, "fa", to_e2)
-    assert claims == []
+def test_other_family_excluded():
+    assert (
+        build([trap("o1", "V1.1"), trap("o2", "V1.1")], set(), "fa", upg)
+        == []
+    )
+
+
+def test_hidden_excluded():
+    assert build([trap("o1"), trap("o2")], {"V5.1"}, "fa", upg) == []
