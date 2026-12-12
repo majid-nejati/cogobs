@@ -193,8 +193,14 @@ def validate(cfg: dict[str, Any]) -> None:
         raise ValueError("config.cost must define non-negative c_fp, c_fn, and c_queue")
 
     gates = cfg.get("gates")
-    if not isinstance(gates, dict) or not {"alpha_min", "min_support"} <= gates.keys():
-        raise ValueError("config.gates must define alpha_min and min_support")
+    if not isinstance(gates, dict) or not {
+        "alpha_min",
+        "min_support",
+        "u_p_given_v_min",
+    } <= gates.keys():
+        raise ValueError(
+            "config.gates must define alpha_min, min_support, and u_p_given_v_min"
+        )
     alpha_min = gates["alpha_min"]
     if (
         not isinstance(alpha_min, (int, float))
@@ -206,6 +212,16 @@ def validate(cfg: dict[str, Any]) -> None:
     min_support = gates["min_support"]
     if type(min_support) is not int or min_support < 0:
         raise ValueError("config.gates.min_support must be a non-negative integer")
+    u_min = gates["u_p_given_v_min"]
+    if (
+        not isinstance(u_min, (int, float))
+        or isinstance(u_min, bool)
+        or not isfinite(u_min)
+        or not 0 <= u_min <= 1
+    ):
+        raise ValueError(
+            "config.gates.u_p_given_v_min must be finite and between 0 and 1"
+        )
 
     backend = cfg.get("backend")
     if not isinstance(backend, dict):

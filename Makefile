@@ -76,6 +76,9 @@ l4: l3 cascade
 l5-map: l4
 	mkdir -p reports && $(PYTHON) tools/run_l5_map.py
 
+l5-profile: l4
+	mkdir -p reports && $(PYTHON) tools/run_l5_profile.py
+
 stages:
 	$(PYTHON) tools/trap_stages.py
 

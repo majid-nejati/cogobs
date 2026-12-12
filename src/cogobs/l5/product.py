@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 BANNER = "فرضیهٔ تحلیلی، نه ادعای اثبات‌شده"
-REQUIRED = {"map": "E1"}
+REQUIRED = {"map": "E1", "profile": "E1"}
 MIN_OPS_PER_CLAIM = 2
 
 
