@@ -39,14 +39,14 @@ def u_p_given_v(
     out: dict[str, dict] = {}
     for vector, count in seen.items():
         weights = weights_of(vector)
-        out[vector] = {
-            "u": (
-                None
-                if count < MIN_N or h_p == 0
-                else round(1 - entropy(weights) / h_p, 3)
-            ),
-            "n": count,
-        }
+        if count < MIN_N:
+            uncertainty = None
+        elif h_p == 0:
+            # H(P)=0 → corpus collapses to one process; peaked V → U=1
+            uncertainty = 1.0 if entropy(weights) == 0.0 else 0.0
+        else:
+            uncertainty = round(1 - entropy(weights) / h_p, 3)
+        out[vector] = {"u": uncertainty, "n": count}
     return out
 
 

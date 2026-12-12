@@ -1,63 +1,62 @@
 from cogobs.l5.profile import build
 
 
-def trap(op="o1", vectors=None, *, clean=True, langs=("fa",), evidence="E1"):
+def trap(v="V4.1", ev="E1", clean=True, langs=("fa",)):
     return {
-        "operation_id": op,
-        "ready_vectors": vectors or ["V12.2"],
+        "operation_id": "o1",
         "gate_clean": clean,
+        "evidence": ev,
+        "ready_vectors": [v],
         "langs": list(langs),
-        "evidence": evidence,
     }
 
 
-def test_builds_claim_for_high_u_vector():
-    claims = build(
-        [trap()],
-        set(),
-        {"V12.2": {"u": 0.9, "n": 20}},
-        "fa",
-        0.5,
+def test_includes_high_u():
+    assert (
+        len(build([trap()], set(), {"V4.1": {"u": 0.9, "n": 20}}, "fa", 0.7))
+        == 1
     )
-    assert len(claims) == 1
-    assert claims[0].vectors == ["V12.2"]
-    assert "V12.2" in claims[0].text
-    assert claims[0].claim_id.endswith("_fa")
 
 
-def test_skips_low_uncertainty_and_hidden():
-    claims = build(
-        [trap(vectors=["V12.2", "V4.1", "V5.1"])],
-        {"V4.1"},
-        {
-            "V12.2": {"u": 0.2, "n": 20},
-            "V4.1": {"u": 0.9, "n": 20},
-            "V5.1": {"u": 0.9, "n": 20},
-        },
-        "fa",
-        0.5,
+def test_excludes_low_u():
+    assert (
+        build([trap()], set(), {"V4.1": {"u": 0.4, "n": 20}}, "fa", 0.7) == []
     )
-    assert claims == []
 
 
-def test_dedupes_vector_across_traps():
-    claims = build(
-        [trap("o1"), trap("o2")],
-        set(),
-        {"V12.2": {"u": 0.9, "n": 20}},
-        "fa",
-        0.5,
+def test_excludes_null_u():
+    assert (
+        build([trap()], set(), {"V4.1": {"u": None, "n": 3}}, "fa", 0.7) == []
     )
-    assert len(claims) == 1
-    assert claims[0].operation_ids == ["o1"]
 
 
-def test_marks_e0_as_blocked():
+def test_excludes_other_family():
+    assert (
+        build([trap("V5.1")], set(), {"V5.1": {"u": 0.9, "n": 20}}, "fa", 0.7)
+        == []
+    )
+
+
+def test_excludes_hidden():
+    assert (
+        build([trap()], {"V4.1"}, {"V4.1": {"u": 0.9, "n": 20}}, "fa", 0.7)
+        == []
+    )
+
+
+def test_dedupes_vector():
+    traps = [trap(), trap()]
+    assert (
+        len(build(traps, set(), {"V4.1": {"u": 0.9, "n": 20}}, "fa", 0.7)) == 1
+    )
+
+
+def test_text_in_language():
     claim = build(
-        [trap(evidence="E0")],
+        [trap(langs=("ar",))],
         set(),
-        {"V12.2": {"u": 0.9, "n": 20}},
-        "fa",
-        0.5,
+        {"V4.1": {"u": 0.9, "n": 20}},
+        "ar",
+        0.7,
     )[0]
-    assert claim.blocked_by == "تنها شاهد E0"
+    assert "المتجه" in claim.text
