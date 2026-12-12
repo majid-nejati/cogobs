@@ -13,6 +13,7 @@ from cogobs.config import load as load_cfg
 from cogobs.l4 import archetypes, collinear, evidence, history, ledger, ti
 from cogobs.l4 import state as st
 from cogobs.l4.dimensionality import report as dim_report
+from cogobs.l4.lang import dominant
 from cogobs.l4.stages import StagePolicy, initial
 from cogobs.l4.tuple import Telemetry, adversarial, barrier, lock_in, reinforcement
 
@@ -125,12 +126,13 @@ traps = []
 
 # پاس ۲: TI، دروازه، شواهد
 for index, row in enumerate(raw):
+    lang, mixed = dominant(row["doc_ids"], docs)
     idx = ti.index(grads[index], locks[index], row["bar"], advs[index])
     op_id = "op_" + "_".join(row["key"])[:16]
     ready = [
         vector
         for vector in row["vecs"]
-        if gates and gates.product_ready(vector, "fa")
+        if lang and gates and gates.product_ready(vector, lang)
     ]
     level = evidence.level(row["doc_ids"], row["sources"], docs)
     record = prev.get(op_id)
@@ -140,6 +142,8 @@ for index, row in enumerate(raw):
             "operation_id": op_id,
             "units": list(row["key"]),
             "vectors": sorted(row["vecs"]),
+            "lang": lang,
+            "mixed_lang": mixed,
             "ready_vectors": sorted(ready),
             "gate_clean": bool(ready),
             "evidence": level,
