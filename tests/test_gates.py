@@ -39,6 +39,28 @@ def test_exact_open_vector_is_product_ready():
 
     assert board.resolve("V5.1", "fa") == ("open", "exact")
     assert board.product_ready("V5.1", "fa") is True
+    assert board.product_ready("V5.1", "fa", strict=True) is True
+
+
+def test_derived_exact_gate_fails_strict_product_ready():
+    board = GateBoard(
+        [
+            Gate(
+                "V5",
+                "fa",
+                0.9,
+                0.85,
+                0.95,
+                "vector",
+                "V5.1",
+                40,
+                derived="family",
+            )
+        ]
+    )
+
+    assert board.product_ready("V5.1", "fa") is True
+    assert board.product_ready("V5.1", "fa", strict=True) is False
 
 
 def test_vector_exact_wins():

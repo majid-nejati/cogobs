@@ -253,7 +253,7 @@ def run(
         ready = [
             vector
             for vector in row["vectors"]
-            if lang and gates and gates.product_ready(vector, lang)
+            if lang and gates and gates.product_ready(vector, lang, strict=strict)
         ]
         level = evidence.level(row["doc_ids"], row["sources"], docs)
         construct, dismantle = history.effort(history.series(operation_id))

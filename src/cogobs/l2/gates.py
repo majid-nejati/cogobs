@@ -23,6 +23,7 @@ class Gate:
     vector: str | None = None
     support: int = 0
     state_override: str | None = None
+    derived: str | None = None  # "family" = شاهد از خانواده قرضی
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -103,9 +104,16 @@ class GateBoard:
     def degraded(self, vector: str, lang: str) -> bool:
         return self.state(vector, lang) in ("edge", "unverified")
 
-    def product_ready(self, vector: str, lang: str) -> bool:
+    def product_ready(
+        self, vector: str, lang: str, *, strict: bool = False
+    ) -> bool:
         state, source = self.resolve(vector, lang)
-        return state == "open" and source == "exact"
+        if state != "open" or source != "exact":
+            return False
+        if strict:
+            gate = self._v.get((vector, lang))
+            return gate is not None and gate.derived is None
+        return True
 
     def closed_families(self, lang: str) -> set[str]:
         return {
@@ -199,6 +207,10 @@ def _parse_gate(entry: Any) -> Gate:
     if override is not None and override not in _RANK:
         override = "unverified"
 
+    derived = entry.get("derived")
+    if derived is not None and (not isinstance(derived, str) or not derived):
+        raise ValueError("Gate derived must be a non-empty string or null")
+
     return Gate(
         family=family,
         lang=lang,
@@ -209,6 +221,7 @@ def _parse_gate(entry: Any) -> Gate:
         vector=vector,
         support=support,
         state_override=override,
+        derived=derived,
     )
 
 
