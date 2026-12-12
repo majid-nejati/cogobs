@@ -9,6 +9,7 @@ from typing import Any
 from cogobs.config import load as load_config
 from cogobs.config import validate as validate_config
 from cogobs.taxonomy.loader import LANGUAGES, Taxonomy
+from cogobs.taxonomy.loader import load as load_taxonomy
 
 RANK = {"unverified": 0, "closed": 1, "edge": 2, "open": 3}
 
@@ -51,7 +52,10 @@ def write_gates(
 
 
 def build_decisions(
-    alpha_report: dict[str, Any], family_eval: dict[str, Any], min_support: int
+    alpha_report: dict[str, Any],
+    family_eval: dict[str, Any],
+    min_support: int,
+    taxonomy: Taxonomy,
 ) -> dict[str, dict[str, Any]]:
     if type(min_support) is not int or min_support < 0:
         raise ValueError("min_support must be a non-negative integer")
@@ -107,6 +111,19 @@ def build_decisions(
             "vector": vector if scope == "vector" else None,
             "state": state,
         }
+        if scope == "family":
+            for family_vector in sorted(
+                taxonomy.in_family(family), key=lambda item: item.id
+            ):
+                vector_key = f"{family_vector.id}|{lang}"
+                if vector_key in gates:
+                    continue
+                gates[vector_key] = {
+                    **gates[key],
+                    "vector": family_vector.id,
+                    "scope": "vector",
+                    "derived": "family",
+                }
     return gates
 
 
@@ -115,6 +132,7 @@ def write_decisions(
     evaluation_path: Path,
     output_path: Path,
     min_support: int,
+    taxonomy: Taxonomy | None = None,
 ) -> dict[str, dict[str, Any]]:
     alpha_report = json.loads(alpha_path.read_text(encoding="utf-8"))
     if not isinstance(alpha_report, dict):
@@ -125,7 +143,12 @@ def write_decisions(
             raise TypeError("Family evaluation report must contain an object")
     else:
         family_eval = {}
-    gates = build_decisions(alpha_report, family_eval, min_support)
+    gates = build_decisions(
+        alpha_report,
+        family_eval,
+        min_support,
+        taxonomy if taxonomy is not None else load_taxonomy(),
+    )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(
         json.dumps(gates, ensure_ascii=False, indent=2) + "\n",
@@ -153,6 +176,7 @@ def main() -> None:
         args.family_eval,
         args.output,
         config["gates"]["min_support"],
+        load_taxonomy(),
     )
     for key, gate in sorted(gates.items()):
         print(

@@ -4,6 +4,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from cogobs.taxonomy.loader import Taxonomy
+from tools.decide_gates import build_decisions
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "tools" / "decide_gates.py"
 OK = {
@@ -14,6 +17,20 @@ OK = {
     "ci_high": 0.91,
     "state": "open",
 }
+
+
+def _taxonomy(*vector_ids: str) -> Taxonomy:
+    families: dict[str, dict] = {}
+    for vector_id in vector_ids:
+        family = vector_id.split(".", 1)[0]
+        node = families.setdefault(family, {"dims": {"d": "demo"}, "sub": {}})
+        node["sub"][vector_id] = {
+            "def": f"Definition for {vector_id}",
+            "fa": ["نمونه"],
+            "ar": ["مثال"],
+            "en": ["example"],
+        }
+    return Taxonomy(families)
 
 
 def run(tmp_path, alpha, evaluation, config=None):
@@ -99,3 +116,44 @@ def test_support_minimum_comes_from_config(tmp_path):
     )
 
     assert gates["V5|fa"]["state"] == "unverified"
+
+
+def test_family_gate_fans_out_derived_vector_entries():
+    gates = build_decisions(
+        {"V5|fa": OK},
+        {"V5|fa": {"usable": True, "f1": 0.8, "support": 40}},
+        15,
+        _taxonomy("V5.1", "V5.2"),
+    )
+
+    assert gates["V5|fa"]["scope"] == "family"
+    assert gates["V5.1|fa"]["scope"] == "vector"
+    assert gates["V5.1|fa"]["derived"] == "family"
+    assert gates["V5.1|fa"]["vector"] == "V5.1"
+    assert gates["V5.1|fa"]["state"] == "open"
+    assert gates["V5.2|fa"]["derived"] == "family"
+
+
+def test_exact_vector_evidence_is_not_overwritten_by_family_fanout():
+    gates = build_decisions(
+        {
+            "V5|fa": OK,
+            "V5.1|fa": {
+                **OK,
+                "vector": "V5.1",
+                "scope": "vector",
+                "alpha": 0.5,
+                "state": "closed",
+            },
+        },
+        {
+            "V5|fa": {"usable": True, "f1": 0.8, "support": 40},
+            "V5.1|fa": {"usable": True, "f1": 0.4, "support": 40},
+        },
+        15,
+        _taxonomy("V5.1", "V5.2"),
+    )
+
+    assert gates["V5.1|fa"]["state"] == "closed"
+    assert "derived" not in gates["V5.1|fa"]
+    assert gates["V5.2|fa"]["derived"] == "family"
