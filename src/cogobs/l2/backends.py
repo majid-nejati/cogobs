@@ -4,6 +4,7 @@ import json
 import urllib.request
 from collections.abc import Mapping
 
+from .backpressure import GuardedLLM
 from .budget import TokenBudget
 from .embed import AnchorEmbedder, HttpEmbedder
 from .embed_cache import CachedEmbedder
@@ -75,20 +76,25 @@ def build_index(config: Mapping[str, object], dim: object):
     raise ValueError(f"Unknown index backend: {name}")
 
 
-def build_llm(config: Mapping[str, object]):
-    backend = config["backend"]
-    name = backend["llm"]
-    if name == "http":
-        return HttpLLM(
-            backend["llm_url"],
-            TokenBudget(backend["llm_budget"]),
-            timeout=backend.get("timeout_s", 30),
-            model_id=backend.get("llm_model_id", ""),
-            cache_dir=backend.get("llm_cache_dir", ".cache/llm"),
-        )
-    if name == "mock":
-        return MockLLM()
-    raise ValueError(f"Unknown LLM backend: {name}")
+def build_llm(cfg, embedder=None):
+    backend = cfg["backend"]
+    mock = MockLLM(embedder)
+    if backend["llm"] != "http":
+        return mock
+    inner = HttpLLM(
+        backend["llm_url"],
+        TokenBudget(backend["llm_budget"]),
+        timeout=backend.get("timeout_s", 30),
+        model_id=backend.get("llm_model_id", ""),
+        cache_dir=backend.get("llm_cache_dir", ".cache/llm"),
+    )
+    return GuardedLLM(
+        inner,
+        mock,
+        max_concurrent=backend.get("max_concurrent", 4),
+        fail_ratio=backend.get("fail_ratio", 0.5),
+        cooldown_s=backend.get("cooldown_s", 60.0),
+    )
 
 
 def build_gates(

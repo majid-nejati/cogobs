@@ -1,6 +1,7 @@
 import pytest
 
 from cogobs.l2 import backends
+from cogobs.l2.backpressure import GuardedLLM
 from cogobs.l2.budget import TokenBudget
 from cogobs.l2.llm import HttpLLM
 
@@ -80,12 +81,15 @@ def test_build_http_llm_uses_configured_budget_and_timeout(tmp_path):
 
     llm = backends.build_llm(config)
 
-    assert isinstance(llm, HttpLLM)
-    assert isinstance(llm.budget, TokenBudget)
-    assert llm.budget.limit == 500
-    assert llm.timeout == 7
-    assert llm.model_id == "classifier-v2"
-    assert llm.cache_dir == cache_dir
+    assert isinstance(llm, GuardedLLM)
+    assert isinstance(llm.inner, HttpLLM)
+    assert isinstance(llm.inner.budget, TokenBudget)
+    assert llm.inner.budget.limit == 500
+    assert llm.inner.timeout == 7
+    assert llm.inner.model_id == "classifier-v2"
+    assert llm.inner.cache_dir == cache_dir
+    assert llm.fail_ratio == 0.5
+    assert llm.cooldown_s == 60.0
 
 
 def test_build_http_embedder_uses_configured_model_id(tmp_path):

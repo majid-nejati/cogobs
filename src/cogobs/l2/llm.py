@@ -19,6 +19,9 @@ class LLMBackend(Protocol):
 class MockLLM:
     model_id = f"mock-v1-p{PROMPT_VERSION}"
 
+    def __init__(self, embedder=None):
+        self.embedder = embedder
+
     def classify(self, lang: str, text: str, candidates: list[str]) -> dict[str, float]:
         if lang not in {"fa", "ar", "en"}:
             raise ValueError(f"Unsupported language: {lang}")

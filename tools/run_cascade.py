@@ -119,7 +119,7 @@ def main() -> None:
     knn = KNN.from_seeds(embedder, _seeds(args.seeds), index=index)
     gates = build_gates(config, str(args.gates))
     calibrator = CalibratorRegistry.load(args.calibration)
-    llm = build_llm(config)
+    llm = build_llm(config, embedder)
     initial_floor, initial_ceiling = thresholds_for(
         config, config["langs"][0], args.mode
     )

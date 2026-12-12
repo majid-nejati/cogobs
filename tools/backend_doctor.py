@@ -31,7 +31,7 @@ def main() -> None:
     cfg = load_cfg("config/dev.yaml")
     tax = load_tax()
     emb = build_embedder(cfg, tax)
-    llm = build_llm(cfg)
+    llm = build_llm(cfg, emb)
     probe_embedder = getattr(emb, "inner", emb)
 
     checks = []
