@@ -29,6 +29,7 @@ data/exposure.json
 data/image_templates.json
 data/media/
 data/media_map.json
+data/fonts/
 data/calibration.json
 data/coding_sheet.csv
 data/coding_pack.csv
