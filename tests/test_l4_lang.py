@@ -27,3 +27,14 @@ def test_unknown_docs_ignored():
 def test_present_collects_languages():
     assert present({"a", "c", "zz"}, D) == {"fa", "ar"}
     assert present(set(), D) == set()
+
+
+def test_present_ignores_invalid_lang_values():
+    docs = {
+        "a": {"lang": "fa"},
+        "b": {"lang": ""},
+        "c": {"lang": None},
+        "d": "not-a-mapping",
+        "e": {"lang": 1},
+    }
+    assert present({"a", "b", "c", "d", "e"}, docs) == {"fa"}

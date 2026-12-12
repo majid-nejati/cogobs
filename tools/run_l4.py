@@ -16,7 +16,7 @@ from cogobs.l2.gates import GateBoard
 from cogobs.l4 import archetypes, collinear, evidence, history, hysteresis, ledger, ti
 from cogobs.l4 import state as st
 from cogobs.l4.dimensionality import report as dim_report
-from cogobs.l4.lang import dominant
+from cogobs.l4.lang import dominant, present
 from cogobs.l4.stages import LADDER, StagePolicy, initial
 from cogobs.l4.tuple import Telemetry, adversarial, barrier, lock_in, reinforcement
 
@@ -246,6 +246,7 @@ def run(
     traps: list[dict] = []
     degenerate_count = friction_nonzero = 0
     for index, row in enumerate(raw):
+        langs = present(row["doc_ids"], docs)
         lang, mixed = dominant(row["doc_ids"], docs)
         idx = ti.index(grads[index], locks[index], row["bar"], advs[index])
         operation_id = row["operation_id"]
@@ -272,6 +273,7 @@ def run(
                 "edge_vectors": row["edge_vectors"],
                 "vectors": sorted(row["vectors"]),
                 "lang": lang,
+                "langs": sorted(langs),
                 "mixed_lang": mixed,
                 "ready_vectors": sorted(ready),
                 "gate_clean": bool(ready),

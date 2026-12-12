@@ -159,8 +159,10 @@ def test_lang_recorded(tmp_path):
     paths = setup(tmp_path)
     result = run(paths)
     assert result.returncode == 0, result.stderr
-    assert trap(paths)["lang"] == "fa"
-    assert trap(paths)["mixed_lang"] is False
+    recorded = trap(paths)
+    assert recorded["lang"] == "fa"
+    assert recorded["langs"] == ["fa"]
+    assert recorded["mixed_lang"] is False
 
 
 def test_ready_uses_dominant_lang(tmp_path):
