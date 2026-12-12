@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from cogobs.l5.process import REVIEWED
 from cogobs.l5.uncertainty import MIN_N
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +90,7 @@ def test_publishes_when_vector_clears_uncertainty(tmp_path):
     assert product["kind"] == "profile"
     assert product["status"] == "published"
     assert product["claims"][0]["vectors"] == ["V12.2"]
+    assert product["provisional"] is (not REVIEWED.exists())
     assert "u_map" in product["provenance"]
 
 

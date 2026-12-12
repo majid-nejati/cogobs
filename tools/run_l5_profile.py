@@ -8,7 +8,7 @@ from pathlib import Path
 
 from cogobs.config import load as load_cfg
 from cogobs.l5 import profile as pf
-from cogobs.l5.process import weights
+from cogobs.l5.process import REVIEWED, weights
 from cogobs.l5.product import Product, digest, evaluate, new_id
 from cogobs.l5.uncertainty import u_p_given_v
 
@@ -58,6 +58,7 @@ def run(
                     if value["u"] is not None
                 },
             },
+            provisional=not REVIEWED.exists(),
         )
         evaluate(product)
 
