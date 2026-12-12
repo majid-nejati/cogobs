@@ -5,8 +5,8 @@ import json
 import sys
 from pathlib import Path
 
-from cogobs.config import load as load_cfg
 from cogobs.cli import bootstrap
+from cogobs.config import load as load_cfg
 
 INDEX = Path("reports/products_index.json")
 CONFIG = Path("config/dev.yaml")
