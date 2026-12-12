@@ -6,6 +6,23 @@ from collections.abc import Mapping
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?؟۔])\s+|\n+")
 
 
+def claims(lang: str, text: str) -> list[dict[str, str | int]]:
+    """Split OCR/plain text into reviewable claim sentences."""
+    if lang not in {"fa", "ar", "en"}:
+        raise ValueError(f"Unsupported language: {lang!r}")
+    if not isinstance(text, str):
+        raise TypeError("text must be a string")
+    sentences = [
+        sentence.strip()
+        for sentence in _SENTENCE_BOUNDARY.split(text)
+        if sentence.strip()
+    ]
+    return [
+        {"lang": lang, "text": sentence, "index": index}
+        for index, sentence in enumerate(sentences)
+    ]
+
+
 def extract_units(document: Mapping[str, object]) -> list[dict[str, str]]:
     document_id, lang, text = document.get("id"), document.get("lang"), document.get("text")
     if not isinstance(document_id, str) or lang not in {"fa", "ar", "en"}:
@@ -21,3 +38,4 @@ def extract_units(document: Mapping[str, object]) -> list[dict[str, str]]:
         for unit in units:
             unit["timestamp"] = str(document["timestamp"])
     return units
+
