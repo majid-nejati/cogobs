@@ -12,7 +12,7 @@ def dominant(
     """(زبان غالب، مختلط). مختلط = تساوی رأس."""
     counts = Counter(
         record["lang"]
-        for doc_id in doc_ids
+        for doc_id in sorted(doc_ids)
         if (record := docs.get(doc_id)) is not None and "lang" in record
     )
     if not counts:
