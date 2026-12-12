@@ -10,7 +10,7 @@ SCRIPT = ROOT / "tools" / "run_l4.py"
 
 def w(path: Path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.suffix == ".json" and isinstance(rows, dict):
+    if isinstance(rows, dict):
         path.write_text(json.dumps(rows), encoding="utf-8")
         return
     path.write_text(
@@ -20,27 +20,40 @@ def w(path: Path, rows):
 
 
 def setup(tmp_path: Path, lang="fa", gate_lang="fa"):
-    w(
-        tmp_path / "data" / "l3_edges.jsonl",
-        [{"a": "u1", "b": "u2", "kind": "synergy", "lift": 2.0}],
+    edges = tmp_path / "edges.json"
+    cascade = tmp_path / "cascade.jsonl"
+    documents = tmp_path / "documents.jsonl"
+    gates = tmp_path / "gates.json"
+    traps = tmp_path / "traps.jsonl"
+    report = tmp_path / "l4.json"
+    state = tmp_path / "trap_stages.json"
+    history = tmp_path / "traps_history.jsonl"
+    ledger = tmp_path / "ledger.jsonl"
+    config = tmp_path / "dev.yaml"
+
+    edges.write_text(
+        json.dumps([{"source": "V5.1", "target": "V8.1", "lift": 2.0}]),
+        encoding="utf-8",
     )
     w(
-        tmp_path / "data" / "l1_instances.jsonl",
+        cascade,
         [
             {
-                "unit_id": "u1",
-                "document_id": "d1",
-                "seen_at": "2026-01-01T00:00:00Z",
+                "id": "u1",
+                "doc_id": "d1",
+                "timestamp": "2026-01-01T00:00:00Z",
+                "accepted": ["V5.1", "V8.1"],
             },
             {
-                "unit_id": "u2",
-                "document_id": "d2",
-                "seen_at": "2026-01-01T01:00:00Z",
+                "id": "u2",
+                "doc_id": "d2",
+                "timestamp": "2026-01-01T01:00:00Z",
+                "accepted": ["V5.1", "V8.1"],
             },
         ],
     )
     w(
-        tmp_path / "data" / "documents_synth.jsonl",
+        documents,
         [
             {
                 "id": "d1",
@@ -57,14 +70,7 @@ def setup(tmp_path: Path, lang="fa", gate_lang="fa"):
         ],
     )
     w(
-        tmp_path / "reports" / "cascade.jsonl",
-        [
-            {"item_id": "d1", "accepted": ["V5.1"]},
-            {"item_id": "d2", "accepted": ["V8.1"]},
-        ],
-    )
-    w(
-        tmp_path / "data" / "gates.json",
+        gates,
         {
             f"V5.1|{gate_lang}": {
                 "family": "V5",
@@ -86,16 +92,25 @@ def setup(tmp_path: Path, lang="fa", gate_lang="fa"):
             },
         },
     )
-    (tmp_path / "data" / "trap_stages.json").unlink(missing_ok=True)
-    config_dir = tmp_path / "config"
-    config_dir.mkdir(parents=True, exist_ok=True)
-    (config_dir / "dev.yaml").write_text(
+    config.write_text(
         f"extends: '{(ROOT / 'config' / 'dev.yaml').as_posix()}'\n",
         encoding="utf-8",
     )
+    return {
+        "edges": edges,
+        "cascade": cascade,
+        "documents": documents,
+        "gates": gates,
+        "traps": traps,
+        "report": report,
+        "state": state,
+        "history": history,
+        "ledger": ledger,
+        "config": config,
+    }
 
 
-def run(tmp_path: Path):
+def run(paths):
     env = os.environ.copy()
     existing_pythonpath = env.get("PYTHONPATH")
     env["PYTHONPATH"] = str(ROOT / "src") + (
@@ -103,8 +118,31 @@ def run(tmp_path: Path):
     )
     env["PYTHONIOENCODING"] = "utf-8"
     return subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        cwd=tmp_path,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--edges",
+            str(paths["edges"]),
+            "--cascade",
+            str(paths["cascade"]),
+            "--documents",
+            str(paths["documents"]),
+            "--gates",
+            str(paths["gates"]),
+            "--output",
+            str(paths["traps"]),
+            "--report",
+            str(paths["report"]),
+            "--state",
+            str(paths["state"]),
+            "--history",
+            str(paths["history"]),
+            "--ledger",
+            str(paths["ledger"]),
+            "--config",
+            str(paths["config"]),
+        ],
+        cwd=ROOT,
         env=env,
         capture_output=True,
         text=True,
@@ -113,29 +151,27 @@ def run(tmp_path: Path):
     )
 
 
-def trap(tmp_path: Path):
-    return json.loads(
-        (tmp_path / "data" / "traps.jsonl").read_text(encoding="utf-8").strip()
-    )
+def trap(paths):
+    return json.loads(paths["traps"].read_text(encoding="utf-8").strip())
 
 
 def test_lang_recorded(tmp_path):
-    setup(tmp_path)
-    result = run(tmp_path)
+    paths = setup(tmp_path)
+    result = run(paths)
     assert result.returncode == 0, result.stderr
-    assert trap(tmp_path)["lang"] == "fa"
-    assert trap(tmp_path)["mixed_lang"] is False
+    assert trap(paths)["lang"] == "fa"
+    assert trap(paths)["mixed_lang"] is False
 
 
 def test_ready_uses_dominant_lang(tmp_path):
-    setup(tmp_path, lang="ar", gate_lang="ar")
-    result = run(tmp_path)
+    paths = setup(tmp_path, lang="ar", gate_lang="ar")
+    result = run(paths)
     assert result.returncode == 0, result.stderr
-    assert trap(tmp_path)["gate_clean"] is True
+    assert trap(paths)["gate_clean"] is True
 
 
 def test_gate_other_lang_not_clean(tmp_path):
-    setup(tmp_path, lang="ar", gate_lang="fa")
-    result = run(tmp_path)
+    paths = setup(tmp_path, lang="ar", gate_lang="fa")
+    result = run(paths)
     assert result.returncode == 0, result.stderr
-    assert trap(tmp_path)["gate_clean"] is False
+    assert trap(paths)["gate_clean"] is False
