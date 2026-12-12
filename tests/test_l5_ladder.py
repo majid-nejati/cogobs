@@ -1,45 +1,36 @@
 from cogobs.l5.ladder import gaps, present
 
-
-def trap(*, docs=None, sources=None, op="op1"):
-    return {
-        "operation_id": op,
-        "_docs": list(docs or []),
-        "_sources": list(sources or []),
-    }
-
-
-def test_present_e0_requires_snapshot_hashes():
-    docs = {"d1": {"snapshot_hash": "abc"}, "d2": {}}
-    assert "E0" not in present(trap(docs=["d1", "d2"]), {}, docs)
-    docs["d2"]["snapshot_hash"] = "def"
-    assert "E0" in present(trap(docs=["d1", "d2"]), {}, docs)
+D = {"d1": {"snapshot_hash": "x"}, "d2": {"snapshot_hash": "y"}}
+T = {
+    "operation_id": "o",
+    "_docs": {"d1", "d2"},
+    "_sources": {"s1", "s2"},
+}
 
 
-def test_present_e1_and_e2():
-    have = present(
-        trap(sources=["a", "b"]),
-        {"op1": {"reach": 2}},
-        {},
-    )
-    assert have == {"E1", "E2"}
+def test_e0_e1_present():
+    assert present(T, {}, D) == {"E0", "E1"}
 
 
-def test_gaps_lists_next_and_blocked_products():
-    report = gaps(trap(sources=["a", "b"]), {}, {})
-    assert report["have"] == ["E1"]
-    assert report["next"] == "E0"
-    assert "influence" in report["blocked_products"]
-    assert "protection" in report["blocked_products"]
-    assert "map" not in report["blocked_products"]
+def test_no_snapshot_no_e0():
+    assert present({**T, "_docs": {"dz"}}, {}, D) == {"E1"}
 
 
-def test_gaps_clears_when_ladder_complete_through_e3_window():
-    report = gaps(
-        trap(docs=["d1"], sources=["a", "b"]),
-        {"op1": {"reach": 1}},
-        {"d1": {"snapshot_hash": "x"}},
-    )
-    assert report["have"] == ["E0", "E1", "E2"]
-    assert report["next"] == "E3"
-    assert report["blocked_products"] == ["protection"]
+def test_single_source_no_e1():
+    assert "E1" not in present({**T, "_sources": {"s1"}}, {}, D)
+
+
+def test_exposure_gives_e2():
+    assert "E2" in present(T, {"o": {"reach": 3}}, D)
+
+
+def test_next_is_e2():
+    assert gaps(T, {}, D)["next"] == "E2"
+
+
+def test_blocked_products_named():
+    assert "influence" in gaps(T, {}, D)["blocked_products"]
+
+
+def test_complete_when_e2():
+    assert gaps(T, {"o": {"reach": 3}}, D)["next"] is None

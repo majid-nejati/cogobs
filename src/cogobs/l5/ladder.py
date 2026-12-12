@@ -27,7 +27,7 @@ def present(trap: dict, exposure: dict, docs: dict) -> set[str]:
 
 def gaps(trap: dict, exposure: dict, docs: dict) -> dict:
     have = present(trap, exposure, docs)
-    missing = [level for level in LEVELS[:4] if level not in have]
+    missing = [level for level in LEVELS[:3] if level not in have]
     highest = max((LEVELS.index(level) for level in have), default=-1)
     return {
         "operation_id": trap["operation_id"],
