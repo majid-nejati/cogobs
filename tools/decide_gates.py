@@ -111,19 +111,23 @@ def build_decisions(
             "vector": vector if scope == "vector" else None,
             "state": state,
         }
-        if scope == "family":
-            for family_vector in sorted(
-                taxonomy.in_family(family), key=lambda item: item.id
-            ):
-                vector_key = f"{family_vector.id}|{lang}"
-                if vector_key in gates:
-                    continue
-                gates[vector_key] = {
-                    **gates[key],
-                    "vector": family_vector.id,
+
+    # شاهد خانواده به بردارهایش پخش می‌شود، با علامت قرضی.
+    # مدخل دقیق موجود، پخش را شکست می‌دهد.
+    for key, gate in list(gates.items()):
+        if gate["scope"] != "family":
+            continue
+        for vector in taxonomy.in_family(gate["family"]):
+            vector_key = f"{vector.id}|{gate['lang']}"
+            gates.setdefault(
+                vector_key,
+                {
+                    **gate,
+                    "vector": vector.id,
                     "scope": "vector",
                     "derived": "family",
-                }
+                },
+            )
     return gates
 
 

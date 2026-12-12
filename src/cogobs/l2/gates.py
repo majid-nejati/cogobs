@@ -107,6 +107,10 @@ class GateBoard:
     def product_ready(
         self, vector: str, lang: str, *, strict: bool = False
     ) -> bool:
+        """پذیرش محصول: شاهد دقیق باز لازم است.
+
+        ``strict=True`` شاهد قرضی از خانواده را هم رد می‌کند.
+        """
         state, source = self.resolve(vector, lang)
         if state != "open" or source != "exact":
             return False
