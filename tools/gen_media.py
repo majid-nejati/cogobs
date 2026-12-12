@@ -47,10 +47,10 @@ def generate(
     n: int,
     map_path: Path,
     font_path: Path = FONT,
-) -> dict[str, list[str]]:
+) -> dict[str, list[dict]]:
     out_dir.mkdir(parents=True, exist_ok=True)
     selected = documents[:n]
-    media: dict[str, list[str]] = {}
+    media: dict[str, list[dict]] = {}
     face = load_font(28, font_path)
 
     for document in selected:
@@ -70,7 +70,7 @@ def generate(
             )
             y += 46
         image.save(path)
-        media[document_id] = [str(path)]
+        media[document_id] = [{"path": str(path), "kind": "image"}]
 
     map_path.parent.mkdir(parents=True, exist_ok=True)
     with map_path.open("w", encoding="utf-8") as handle:

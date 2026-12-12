@@ -53,5 +53,7 @@ def test_writes_pngs_and_media_map(tmp_path):
     assert not (out / "d2.png").exists()
     payload = json.loads(media_map.read_text(encoding="utf-8"))
     assert set(payload) == {"d0", "d1"}
+    assert payload["d0"][0]["kind"] == "image"
+    assert Path(payload["d0"][0]["path"]) == out / "d0.png"
     assert "2 تصویر" in result.stdout
     assert "فونت=" in result.stdout

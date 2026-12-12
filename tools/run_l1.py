@@ -46,14 +46,15 @@ def run(
     units = result["units"]
     instances = result["instances"]
     assets = result["assets"]
-    images = [a for a in assets if a["kind"] == "image"]
-    audio = [a for a in assets if a["kind"] == "audio"]
+    usable = sum(1 for asset in assets if asset["usable"])
+    by_kind = {
+        kind: sum(1 for asset in assets if asset["kind"] == kind)
+        for kind in ("image", "audio")
+    }
 
     _write_jsonl(units_path, units)
     _write_jsonl(instances_path, instances)
 
-    images_usable = sum(1 for image in images if image["usable"])
-    audio_usable = sum(1 for item in audio if item["usable"])
     report = {
         "units": len(units),
         "instances": len(instances),
@@ -64,15 +65,13 @@ def run(
             1 for instance in instances if instance["source"] == "audio"
         ),
         "assets": len(assets),
-        "images": len(images),
-        "images_usable": images_usable,
-        "images_review": sum(
+        "assets_by_kind": by_kind,
+        "assets_usable": usable,
+        "assets_review": sum(
             1
-            for image in images
-            if image.get("ocr") and image["ocr"]["needs_review"]
+            for asset in assets
+            if (asset.get("ocr") or {}).get("needs_review")
         ),
-        "audio": len(audio),
-        "audio_usable": audio_usable,
         "multi_instance_units": sum(1 for unit in units if unit["n"] > 1),
         "orphan_units": sum(1 for unit in units if unit["n"] == 0),
         "pass": bool(units) and all(unit["n"] > 0 for unit in units),
@@ -85,7 +84,8 @@ def run(
     print(
         f"{len(units)} واحد | {len(instances)} نمونه | "
         f"دارایی {len(assets)} "
-        f"(تصویر {len(images)}/{images_usable}, صدا {len(audio)}/{audio_usable})"
+        f"(تصویر {by_kind['image']}, صوت {by_kind['audio']}, "
+        f"قابل استفاده {usable})"
     )
     return report
 
