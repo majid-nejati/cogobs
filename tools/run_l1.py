@@ -1,46 +1,123 @@
+"""ساخت واحدها و نمونه‌های L1 از متن و تصویر."""
+from __future__ import annotations
+
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from cogobs.l1 import deduplicate, extract_units
+from cogobs.l1.build import build
+from cogobs.l1.image.templates import Library
 
 
 def _read_jsonl(path: Path) -> list[dict]:
-    records = []
     with path.open(encoding="utf-8") as source:
-        for line_number, line in enumerate(source, start=1):
-            if line.strip():
-                value = json.loads(line)
-                if not isinstance(value, dict):
-                    raise ValueError(f"{path}:{line_number} must be a JSON object")
-                records.append(value)
-    return records
+        return [json.loads(line) for line in source if line.strip()]
 
 
-def _write_jsonl(path: Path, records: list[dict]) -> None:
+def _write_jsonl(path: Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as output:
-        for record in records:
-            output.write(json.dumps(record, ensure_ascii=False) + "\n")
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Deduplicate documents and extract L1 units")
-    parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--units-output", type=Path, required=True)
-    parser.add_argument("--duplicates-output", type=Path, required=True)
-    args = parser.parse_args()
-
-    documents, duplicates = deduplicate(_read_jsonl(args.input))
-    units = [unit for document in documents for unit in extract_units(document)]
-    _write_jsonl(args.units_output, units)
-    args.duplicates_output.parent.mkdir(parents=True, exist_ok=True)
-    args.duplicates_output.write_text(
-        json.dumps(duplicates, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
+def run(
+    source: Path,
+    media_path: Path,
+    units_path: Path,
+    instances_path: Path,
+    report_path: Path,
+    templates_path: Path | None = None,
+) -> dict:
+    media = (
+        json.loads(media_path.read_text(encoding="utf-8"))
+        if media_path.exists()
+        else {}
     )
-    print(f"Prepared {len(units)} units from {len(documents)} unique documents.")
+    if not isinstance(media, dict):
+        raise TypeError(f"{media_path} must be a JSON object")
+    library = (
+        Library.load(templates_path)
+        if templates_path is not None
+        else Library.load()
+    )
+    result = build(_read_jsonl(source), media, library)
+    units = result["units"]
+    instances = result["instances"]
+    images = result["images"]
+
+    _write_jsonl(units_path, units)
+    _write_jsonl(instances_path, instances)
+
+    usable = sum(1 for image in images if image["usable"])
+    report = {
+        "units": len(units),
+        "instances": len(instances),
+        "from_image": sum(
+            1 for instance in instances if instance["source"] == "image"
+        ),
+        "images": len(images),
+        "images_usable": usable,
+        "images_review": sum(
+            1
+            for image in images
+            if image["ocr"] and image["ocr"]["needs_review"]
+        ),
+        "multi_instance_units": sum(1 for unit in units if unit["n"] > 1),
+        "orphan_units": sum(1 for unit in units if unit["n"] == 0),
+        "pass": bool(units) and all(unit["n"] > 0 for unit in units),
+    }
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    with report_path.open("w", encoding="utf-8") as handle:
+        json.dump(report, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+
+    print(
+        f"{len(units)} واحد | {len(instances)} نمونه | تصویر {len(images)} "
+        f"(قابل استفاده {usable}, بازبینی {report['images_review']})"
+    )
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Build L1 units/instances from documents and optional media"
+    )
+    parser.add_argument(
+        "source",
+        nargs="?",
+        type=Path,
+        default=Path("data/documents.jsonl"),
+    )
+    parser.add_argument("--input", type=Path, default=None)
+    parser.add_argument(
+        "--media", type=Path, default=Path("data/media_map.json")
+    )
+    parser.add_argument(
+        "--units-output", type=Path, default=Path("data/l1_units.jsonl")
+    )
+    parser.add_argument(
+        "--instances-output",
+        type=Path,
+        default=Path("data/l1_instances.jsonl"),
+    )
+    parser.add_argument(
+        "--report", type=Path, default=Path("reports/l1_ready.json")
+    )
+    parser.add_argument("--templates", type=Path, default=None)
+    args = parser.parse_args(argv)
+    source = args.input if args.input is not None else args.source
+    run(
+        source,
+        args.media,
+        args.units_output,
+        args.instances_output,
+        args.report,
+        args.templates,
+    )
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

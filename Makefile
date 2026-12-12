@@ -6,7 +6,9 @@ CALIBRATION ?= data/calibration.json
 CALIBRATION_PAIRS ?= data/calibration_pairs.json
 CALIBRATION_REPORT ?= reports/calibration_fit.json
 L1_UNITS ?= data/l1_units.jsonl
-L1_DUPLICATES ?= reports/duplicates.json
+L1_INSTANCES ?= data/l1_instances.jsonl
+L1_READY ?= reports/l1_ready.json
+MEDIA_MAP ?= data/media_map.json
 CASCADE_OUTPUT ?= data/l1_instances.jsonl
 L3_INPUT ?= data/l1_instances.jsonl
 L3_OUTPUT ?= data/l3_edges.json
@@ -54,7 +56,7 @@ test:
 	pytest -q
 
 run_l1:
-	$(PYTHON) tools/run_l1.py --input $(DOCUMENTS) --units-output $(L1_UNITS) --duplicates-output $(L1_DUPLICATES)
+	$(PYTHON) tools/run_l1.py --input $(DOCUMENTS) --media $(MEDIA_MAP) --units-output $(L1_UNITS) --instances-output $(L1_INSTANCES) --report $(L1_READY)
 
 run_cascade:
 	$(PYTHON) tools/run_cascade.py --documents $(L1_UNITS) --seeds $(SEEDS) --calibration $(CALIBRATION) --output $(CASCADE_OUTPUT)
