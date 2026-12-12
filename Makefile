@@ -26,7 +26,7 @@ CALIBRATION_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/calib_*.csv)
 MAIN_CODER_SHEETS ?= $(wildcard $(CODER_RETURNS_DIR)/main_*.csv)
 N ?= 1000
 
-.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test run_l1 run_cascade run_l3 cascade l3 l4 l5-map l5-profile l5-influence l5-protection l5-autonomy exposure-template e-chain brief media font process-review process-ingest stages predict ledger-report alpha_eval close_gates gates threshold_sweep triage coding_pack definition_sheet coder_pack report_pack pack-report backend-doctor backend-mock backend-real budget check_calibration ingest_coding adjudicate build_gold_coding pack calib-check ingest fit_calibration
+.PHONY: frames natural_eval human_eval bootstrap validate_taxonomy validate_frames coding_sheet lint test l1 l1-media run_l1 run_cascade run_l3 cascade l3 l4 l5-map l5-profile l5-influence l5-protection l5-autonomy exposure-template e-chain brief media font process-review process-ingest stages predict ledger-report alpha_eval close_gates gates threshold_sweep triage coding_pack definition_sheet coder_pack report_pack pack-report backend-doctor backend-mock backend-real budget check_calibration ingest_coding adjudicate build_gold_coding pack calib-check ingest fit_calibration
 
 frames:
 	$(PYTHON) -m cogobs.cli frames
@@ -54,6 +54,12 @@ lint:
 
 test:
 	pytest -q
+
+l1:
+	mkdir -p reports && $(PYTHON) tools/run_l1.py data/documents_synth.jsonl && $(PYTHON) tools/link_units.py
+
+l1-media:
+	mkdir -p reports && $(PYTHON) tools/run_l1.py data/documents_synth.jsonl --media
 
 run_l1:
 	$(PYTHON) tools/run_l1.py --input $(DOCUMENTS) --media $(MEDIA_MAP) --units-output $(L1_UNITS) --instances-output $(L1_INSTANCES) --report $(L1_READY)
