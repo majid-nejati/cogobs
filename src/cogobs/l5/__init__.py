@@ -4,6 +4,9 @@ from .exposure import covers as exposure_covers
 from .exposure import load as load_exposure
 from .exposure import upgrade as upgrade_evidence
 from .influence import build as build_influence
+from .ladder import PRODUCT_MIN
+from .ladder import gaps as evidence_gaps
+from .ladder import present as evidence_present
 from .map import build as build_map
 from .process import PROCESSES
 from .process import weights as process_weights
@@ -24,6 +27,7 @@ __all__ = [
     "BANNER",
     "BANNER_PROVISIONAL",
     "PROCESSES",
+    "PRODUCT_MIN",
     "Claim",
     "Product",
     "build_influence",
@@ -31,6 +35,8 @@ __all__ = [
     "build_profile",
     "digest",
     "evaluate",
+    "evidence_gaps",
+    "evidence_present",
     "exposure_covers",
     "load_exposure",
     "new_id",
