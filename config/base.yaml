@@ -52,3 +52,6 @@ backend:
   llm_cache_dir: ".cache/llm"
   cache_dir: ".cache/embed"
   timeout_s: 30
+  max_concurrent: 4
+  fail_ratio: 0.5
+  cooldown_s: 60
