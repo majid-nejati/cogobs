@@ -91,13 +91,14 @@ def test_publishes_when_exposure_covers_ops(tmp_path):
     assert (reports / "products_influence_index.json").exists()
 
 
-def test_blocks_without_exposure_file(tmp_path):
+def test_partial_without_exposure_file(tmp_path):
     traps = [_trap(f"o{i}") for i in range(MIN_OPS_PER_CLAIM)]
     result, reports = _run(tmp_path, traps, exposure=None)
-    assert result.returncode == 1
+    assert result.returncode == 0, result.stderr
     assert "دادهٔ مواجهه نیست" in result.stdout
     product = json.loads(
         (reports / "product_influence_fa.json").read_text(encoding="utf-8")
     )
     assert product["provisional"] is True
-    assert product["status"] in {"blocked", "partial"}
+    assert product["status"] == "partial"
+    assert product["claims"][0]["blocked_by"] == "بدون دادهٔ مواجهه (E2)"
