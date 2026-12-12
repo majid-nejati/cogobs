@@ -5,6 +5,14 @@ from collections import Counter
 from collections.abc import Mapping
 
 
+def present(doc_ids: set[str], docs: Mapping[str, Mapping]) -> set[str]:
+    return {
+        record["lang"]
+        for doc_id in doc_ids
+        if (record := docs.get(doc_id)) is not None and "lang" in record
+    }
+
+
 def dominant(
     doc_ids: set[str],
     docs: Mapping[str, Mapping],
