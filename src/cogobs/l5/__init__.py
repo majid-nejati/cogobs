@@ -3,6 +3,7 @@
 from .exposure import covers as exposure_covers
 from .exposure import load as load_exposure
 from .exposure import upgrade as upgrade_evidence
+from .influence import build as build_influence
 from .map import build as build_map
 from .process import PROCESSES
 from .process import weights as process_weights
@@ -25,6 +26,7 @@ __all__ = [
     "PROCESSES",
     "Claim",
     "Product",
+    "build_influence",
     "build_map",
     "build_profile",
     "digest",
