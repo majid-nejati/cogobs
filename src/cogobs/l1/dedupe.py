@@ -5,6 +5,25 @@ from collections.abc import Iterable, Mapping
 
 from cogobs.normalize import search
 
+NEAR_BITS = 3
+
+
+class Deduper:
+    """Near-duplicate index over 64-bit simhashes."""
+
+    def __init__(self, threshold: int = NEAR_BITS):
+        self.threshold = threshold
+        self._items: list[tuple[int, str]] = []
+
+    def find(self, fingerprint: int) -> str | None:
+        for other, unit_id in self._items:
+            if (fingerprint ^ other).bit_count() <= self.threshold:
+                return unit_id
+        return None
+
+    def add(self, fingerprint: int, unit_id: str) -> None:
+        self._items.append((fingerprint, unit_id))
+
 
 def deduplicate(documents: Iterable[Mapping[str, object]]) -> tuple[list[dict], dict[str, str]]:
     """Keep the first document for each normalized text and map duplicate IDs to it."""

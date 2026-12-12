@@ -1,10 +1,19 @@
-"""ساخت واحدهای L1 از متن و رسانهٔ تصویری."""
+"""ساخت واحد/گونه/نمونه از متن و تصویر. نسخه: 2"""
 from __future__ import annotations
 
+import hashlib
+
+from .dedupe import Deduper
 from .extract import claims
 from .image.extract import process as image_process
 from .image.templates import Library
 from .simhash import simhash
+
+VERSION = "2"
+
+
+def _uid(text: str) -> str:
+    return "u_" + hashlib.sha1(text.encode()).hexdigest()[:12]
 
 
 def _document_text(document: dict) -> str:
@@ -14,39 +23,9 @@ def _document_text(document: dict) -> str:
     return body
 
 
-def _append_claim(
-    *,
-    units: list[dict],
-    seen: dict[int, str],
-    duplicates: dict[str, str],
-    document: dict,
-    claim: dict,
-    media: str | None,
-) -> None:
-    document_id = document["id"]
-    lang = document["lang"]
-    text = claim["text"]
-    fingerprint = simhash(lang, text)
-    unit_id = (
-        f"{document_id}:m{len(units)}"
-        if media
-        else f"{document_id}:t{claim.get('index', len(units))}"
-    )
-    prior = seen.get(fingerprint)
-    if prior is not None:
-        duplicates[unit_id] = prior
-        return
-    seen[fingerprint] = unit_id
-    units.append(
-        {
-            "id": unit_id,
-            "doc_id": document_id,
-            "lang": lang,
-            "text": text,
-            "simhash": fingerprint,
-            "media": media,
-        }
-    )
+def _published_at(document: dict) -> str:
+    value = document.get("published_at", document.get("timestamp", ""))
+    return str(value)
 
 
 def build(
@@ -54,46 +33,69 @@ def build(
     media: dict | None = None,
     lib: Library | None = None,
 ) -> dict:
+    deduper = Deduper()
     media = media or {}
     lib = lib or Library()
-    units: list[dict] = []
-    seen: dict[int, str] = {}
-    duplicates: dict[str, str] = {}
-    media_reports: list[dict] = []
+    units: dict[str, dict] = {}
+    instances: list[dict] = []
+    images: list[dict] = []
 
-    for document in sorted(documents, key=lambda row: row["id"]):
-        document_id = document["id"]
+    def add(text: str, document: dict, source: str) -> None:
+        fingerprint = simhash(document["lang"], text)
+        unit_id = deduper.find(fingerprint)
+        if unit_id is None:
+            unit_id = _uid(text)
+            deduper.add(fingerprint, unit_id)
+            units[unit_id] = {
+                "unit_id": unit_id,
+                "canonical": text,
+                "lang": document["lang"],
+                "formulaic": any(
+                    claim["formulaic"] for claim in claims(document["lang"], text)
+                ),
+                "first_seen": _published_at(document),
+                "n": 0,
+                "source": source,
+            }
+        units[unit_id]["n"] += 1
+        instances.append(
+            {
+                "unit_id": unit_id,
+                "document_id": document["id"],
+                "lang": document["lang"],
+                "seen_at": _published_at(document),
+                "source": source,
+            }
+        )
+
+    for document in sorted(
+        documents, key=lambda row: (_published_at(row), row["id"])
+    ):
         lang = document["lang"]
         if lang not in {"fa", "ar", "en"}:
-            raise ValueError(f"Unsupported language on document {document_id}: {lang!r}")
-
-        for claim in claims(lang, _document_text(document)):
-            _append_claim(
-                units=units,
-                seen=seen,
-                duplicates=duplicates,
-                document=document,
-                claim=claim,
-                media=None,
+            raise ValueError(
+                f"Unsupported language on document {document['id']}: {lang!r}"
             )
-
-        for path in media.get(document_id, []):
+        for claim in claims(lang, _document_text(document)):
+            add(claim["text"], document, "text")
+        for path in media.get(document["id"], []):
             report = image_process(path, lang, lib)
-            media_reports.append(report)
-            if not report.get("usable"):
-                continue
-            for claim in report["claims"]:
-                _append_claim(
-                    units=units,
-                    seen=seen,
-                    duplicates=duplicates,
-                    document=document,
-                    claim=claim,
-                    media=path,
-                )
+            images.append(
+                {
+                    "document_id": document["id"],
+                    "path": path,
+                    "usable": report["usable"],
+                    "quality": report["quality"],
+                    "ocr": report["ocr"],
+                    "template": report["template"],
+                }
+            )
+            if report["usable"]:
+                for claim in report["claims"]:
+                    add(claim["text"], document, "image")
 
     return {
-        "units": units,
-        "duplicates": duplicates,
-        "media_reports": media_reports,
+        "units": list(units.values()),
+        "instances": instances,
+        "images": images,
     }

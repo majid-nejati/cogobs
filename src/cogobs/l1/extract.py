@@ -4,9 +4,18 @@ import re
 from collections.abc import Mapping
 
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?؟۔])\s+|\n+")
+_FORMULAIC = re.compile(
+    r"(همه می‌گویند|همیشه|قربانی|اجماع|بدون تردید|"
+    r"everyone knows|always|victim|without doubt)",
+    re.IGNORECASE,
+)
 
 
-def claims(lang: str, text: str) -> list[dict[str, str | int]]:
+def formulaic(text: str) -> bool:
+    return bool(_FORMULAIC.search(text)) or len(text.split()) <= 3
+
+
+def claims(lang: str, text: str) -> list[dict]:
     """Split OCR/plain text into reviewable claim sentences."""
     if lang not in {"fa", "ar", "en"}:
         raise ValueError(f"Unsupported language: {lang!r}")
@@ -18,7 +27,12 @@ def claims(lang: str, text: str) -> list[dict[str, str | int]]:
         if sentence.strip()
     ]
     return [
-        {"lang": lang, "text": sentence, "index": index}
+        {
+            "lang": lang,
+            "text": sentence,
+            "index": index,
+            "formulaic": formulaic(sentence),
+        }
         for index, sentence in enumerate(sentences)
     ]
 
@@ -38,4 +52,3 @@ def extract_units(document: Mapping[str, object]) -> list[dict[str, str]]:
         for unit in units:
             unit["timestamp"] = str(document["timestamp"])
     return units
-
