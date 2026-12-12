@@ -172,6 +172,8 @@ report = {
     "stages": dict(Counter(trap["stage"] for trap in traps)),
     "evidence": dict(Counter(trap["evidence"] for trap in traps)),
     "gate_clean": sum(trap["gate_clean"] for trap in traps),
+    "mixed_lang": sum(trap["mixed_lang"] for trap in traps),
+    "no_lang": sum(1 for trap in traps if trap["lang"] is None),
     "organic_dominant": sum(trap["organic_dominant"] for trap in traps),
     "dimensionality": dim,
     "shrink": round(lam, 3),
@@ -187,7 +189,8 @@ with open("reports/l4.json", "w", encoding="utf-8") as output:
 
 print(
     f"{len(traps)} عملیات | شواهد {report['evidence']} | "
-    f"دروازه‌پاک {report['gate_clean']} | انقباض {lam:.2f}"
+    f"دروازه‌پاک {report['gate_clean']} | مختلط {report['mixed_lang']} | "
+    f"انقباض {lam:.2f}"
 )
 if gates and traps and report["gate_clean"] == 0:
     print("هشدار: هیچ برداری product_ready نیست — TI روی بردار تأییدنشده")
