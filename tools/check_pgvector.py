@@ -12,7 +12,7 @@ if not dsn:
     sys.exit("DATABASE_URL تنظیم نیست")
 cfg = load_cfg("config/dev.yaml")
 try:
-    idx = PgVectorIndex(dsn, cfg["backend"]["embed_dim"], truncate=False)
+    idx = PgVectorIndex(dsn, cfg["backend"]["embed_dim"])
 except Exception as e:  # noqa: BLE001
     sys.exit(f"اتصال/مهاجرت ناموفق: {e}")
 print(f"اتصال برقرار | dim={idx.dim} | ردیف={idx.count()}")
