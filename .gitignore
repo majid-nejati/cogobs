@@ -15,6 +15,7 @@ data/l1_instances.jsonl
 data/l3_edges.jsonl
 data/l3_edges.json
 data/traps.jsonl
+data/traps_history.jsonl
 data/prediction_ledger.jsonl
 data/trap_stages.json
 data/alpha_units.jsonl
