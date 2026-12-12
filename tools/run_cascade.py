@@ -72,7 +72,7 @@ def _seeds(path: Path) -> list[tuple[str, str, str]]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the calibration-first L2 cascade")
     parser.add_argument("--config", type=Path, default=Path("config/dev.yaml"))
-    parser.add_argument("--documents", type=Path, required=True)
+    parser.add_argument("--documents", type=Path, nargs="+", required=True)
     parser.add_argument("--seeds", type=Path, required=True)
     parser.add_argument("--gates", type=Path, default=Path("data/gates.json"))
     parser.add_argument(
@@ -116,11 +116,14 @@ def main() -> None:
     cascade = Cascade(
         knn, llm, calibrator, gates, initial_floor, initial_ceiling
     )
-    rows = _read_jsonl(args.documents)
+    rows: list[dict] = []
+    for path in args.documents:
+        rows.extend(_read_jsonl(path))
 
-    if args.output.resolve() == args.documents.resolve():
+    document_paths = {path.resolve() for path in args.documents}
+    if args.output.resolve() in document_paths:
         raise ValueError("Cascade output must not overwrite the document input")
-    if args.summary.resolve() in {args.output.resolve(), args.documents.resolve()}:
+    if args.summary.resolve() in document_paths | {args.output.resolve()}:
         raise ValueError("Cascade summary must not overwrite an input or prediction file")
 
     n_abst = n_strong = n_ready = 0
