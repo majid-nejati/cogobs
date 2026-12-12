@@ -10,6 +10,15 @@ from cogobs.config import load as load_cfg
 
 INDEX = Path("reports/products_index.json")
 CONFIG = Path("config/dev.yaml")
+L1_READY = Path("reports/l1_ready.json")
+
+
+def load(path: str | Path, default=None):
+    target = Path(path)
+    if not target.exists():
+        return default
+    with target.open(encoding="utf-8") as source:
+        return json.load(source)
 
 
 def main() -> int:
@@ -21,6 +30,13 @@ def main() -> int:
 
     def chk(name: str, ok: bool, detail: str = "") -> None:
         checks.append((name, ok, detail))
+
+    l1r = load(L1_READY, {}) or {}
+    chk(
+        "L1 حالت متن",
+        l1r.get("media_on") is False or l1r.get("media_on") is None,
+        f"media_on={l1r.get('media_on')}",
+    )
 
     if INDEX.exists():
         with INDEX.open(encoding="utf-8") as source:
