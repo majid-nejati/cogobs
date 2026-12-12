@@ -1,6 +1,9 @@
 """نگاشت بردار→فرایند هدف P1..P6. پروکسی؛ باید با کدگذاری انسانی جایگزین شود."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 PROCESSES = {
     1: "انتخاب توجه",
     2: "کنترل و حافظه",
@@ -34,8 +37,33 @@ OVERRIDE = {
     "V9.4": {3: 0.8, 1: 0.2},
 }
 
+REVIEWED = Path("data/process_map_reviewed.json")
+_rev: dict[str, dict[int, float]] | None = None
+
+
+def reload_reviewed() -> None:
+    global _rev
+    _rev = None
+
+
+def reviewed() -> dict[str, dict[int, float]]:
+    global _rev
+    if _rev is None:
+        try:
+            raw = json.loads(REVIEWED.read_text(encoding="utf-8"))
+            _rev = {
+                key: {int(process): float(weight) for process, weight in value.items()}
+                for key, value in raw.items()
+            }
+        except (FileNotFoundError, json.JSONDecodeError, OSError, TypeError, ValueError):
+            _rev = {}
+    return _rev
+
 
 def weights(vid: str) -> dict[int, float]:
+    reviewed_map = reviewed()
+    if vid in reviewed_map:
+        return reviewed_map[vid]
     if vid in OVERRIDE:
         return OVERRIDE[vid]
     return FAMILY_DEFAULT.get(vid.split(".", 1)[0], {3: 1.0})
