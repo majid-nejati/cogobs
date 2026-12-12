@@ -7,9 +7,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Protocol
 
-from . import prompt
 from .budget import TokenBudget
 from .contract import validate
+from .prompt import PROMPT_VERSION, template_hash
 
 
 class LLMBackend(Protocol):
@@ -17,7 +17,7 @@ class LLMBackend(Protocol):
 
 
 class MockLLM:
-    model_id = "mock-v1"
+    model_id = f"mock-v1-p{PROMPT_VERSION}"
 
     def classify(self, lang: str, text: str, candidates: list[str]) -> dict[str, float]:
         if lang not in {"fa", "ar", "en"}:
@@ -47,16 +47,9 @@ class HttpLLM:
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
-    def _key(self, lang: str, text: str, candidates: list[str]) -> str:
+    def _key(self, lang, text, candidates):
         raw = json.dumps(
-            [
-                prompt.PROMPT_VERSION,
-                prompt.template_hash(),
-                self.model_id,
-                lang,
-                text,
-                sorted(candidates),
-            ],
+            [self.model_id, PROMPT_VERSION, lang, text, sorted(candidates)],
             ensure_ascii=False,
         ).encode()
         return hashlib.sha256(raw).hexdigest()
@@ -70,14 +63,16 @@ class HttpLLM:
                 raise ValueError("Invalid cached classification: " + "; ".join(errors))
             return scores
 
-        request_payload = {
-            "lang": lang,
-            "text": text,
-            "enum": candidates,
-            "prompt_version": prompt.PROMPT_VERSION,
-            "prompt_hash": prompt.template_hash(),
-        }
-        body = json.dumps(request_payload, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(
+            {
+                "lang": lang,
+                "text": text,
+                "enum": list(candidates),
+                "prompt_version": PROMPT_VERSION,
+                "template_hash": template_hash(),
+            },
+            ensure_ascii=False,
+        ).encode()
         # A conservative whitespace token estimate prevents requests exceeding the configured cap.
         estimated_tokens = max(1, len(text.split()) + len(candidates))
         if self.budget is not None:

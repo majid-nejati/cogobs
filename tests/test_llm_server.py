@@ -83,7 +83,7 @@ def test_llm_model_id_scopes_cache_key():
     assert first._key("fa", "sample", ["V5.1"]) != second._key(
         "fa", "sample", ["V5.1"]
     )
-    assert MockLLM.model_id == "mock-v1"
+    assert MockLLM.model_id == "mock-v1-p1"
 
 
 def test_http_llm_caches_by_model_id_and_does_not_spend_budget_on_hit(
