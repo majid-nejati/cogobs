@@ -9,8 +9,8 @@ from .uncertainty import u_p_given_v
 
 __all__ = [
     "BANNER",
-    "Claim",
     "PROCESSES",
+    "Claim",
     "Product",
     "build_map",
     "digest",
