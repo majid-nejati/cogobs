@@ -23,6 +23,8 @@ data/cascade_predictions.jsonl
 data/gold_sim.csv
 data/gold_cascade.csv
 data/gates.json
+data/process_map_review.csv
+data/process_map_reviewed.json
 data/calibration.json
 data/coding_sheet.csv
 data/coding_pack.csv
