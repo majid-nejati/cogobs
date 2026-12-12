@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import hashlib
 
+from .audio.extract import process as audio_process
 from .dedupe import Deduper
 from .extract import claims
 from .image.extract import process as image_process
 from .image.templates import Library
+from .media import entries as media_entries
 from .simhash import simhash
 
 VERSION = "2"
@@ -34,11 +36,12 @@ def build(
     lib: Library | None = None,
 ) -> dict:
     deduper = Deduper()
-    media = media or {}
+    media_map = media_entries(media or {})
     lib = lib or Library()
     units: dict[str, dict] = {}
     instances: list[dict] = []
     images: list[dict] = []
+    audio: list[dict] = []
 
     def add(text: str, document: dict, source: str) -> None:
         fingerprint = simhash(document["lang"], text)
@@ -78,24 +81,44 @@ def build(
             )
         for claim in claims(lang, _document_text(document)):
             add(claim["text"], document, "text")
-        for path in media.get(document["id"], []):
-            report = image_process(path, lang, lib)
-            images.append(
-                {
-                    "document_id": document["id"],
-                    "path": path,
-                    "usable": report["usable"],
-                    "quality": report["quality"],
-                    "ocr": report["ocr"],
-                    "template": report["template"],
-                }
-            )
-            if report["usable"]:
-                for claim in report["claims"]:
-                    add(claim["text"], document, "image")
+        for item in media_map.get(document["id"], []):
+            path = item["path"]
+            kind = item["kind"]
+            if kind == "image":
+                report = image_process(path, lang, lib)
+                images.append(
+                    {
+                        "document_id": document["id"],
+                        "path": path,
+                        "kind": kind,
+                        "usable": report["usable"],
+                        "quality": report["quality"],
+                        "ocr": report["ocr"],
+                        "template": report["template"],
+                    }
+                )
+                if report["usable"]:
+                    for claim in report["claims"]:
+                        add(claim["text"], document, "image")
+            elif kind == "audio":
+                report = audio_process(path, lang)
+                audio.append(
+                    {
+                        "document_id": document["id"],
+                        "path": path,
+                        "kind": kind,
+                        "usable": report["usable"],
+                        "quality": report["quality"],
+                        "asr": report["asr"],
+                    }
+                )
+                if report["usable"]:
+                    for claim in report["claims"]:
+                        add(claim["text"], document, "audio")
 
     return {
         "units": list(units.values()),
         "instances": instances,
         "images": images,
+        "audio": audio,
     }
