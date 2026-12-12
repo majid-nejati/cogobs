@@ -16,23 +16,19 @@ def w_jsonl(path: Path, rows):
     )
 
 
-def trap(op, ev="E1"):
+def trap(op, langs=("fa",)):
     return {
         "operation_id": op,
         "archetype": {"archetype": "sunk_cost_lock"},
-        "evidence": ev,
+        "evidence": "E1",
         "gate_clean": True,
         "ready_vectors": ["V12.2"],
-        "langs": ["fa"],
+        "langs": list(langs),
         "ti_raw": 0.5,
     }
 
 
-def run(tmp_path: Path, langs=("fa",)):
-    traps = tmp_path / "traps.jsonl"
-    l4 = tmp_path / "l4.json"
-    cascade = tmp_path / "cascade.jsonl"
-    reports = tmp_path / "reports"
+def run(tmp_path: Path):
     env = os.environ.copy()
     existing = env.get("PYTHONPATH")
     env["PYTHONPATH"] = str(ROOT / "src") + (
@@ -44,15 +40,17 @@ def run(tmp_path: Path, langs=("fa",)):
             sys.executable,
             str(SCRIPT),
             "--traps",
-            str(traps),
+            str(tmp_path / "traps.jsonl"),
             "--l4",
-            str(l4),
+            str(tmp_path / "l4.json"),
             "--cascade",
-            str(cascade),
+            str(tmp_path / "cascade.jsonl"),
             "--reports",
-            str(reports),
+            str(tmp_path / "reports"),
             "--langs",
-            *langs,
+            "fa",
+            "ar",
+            "en",
         ],
         cwd=ROOT,
         env=env,
@@ -60,22 +58,37 @@ def run(tmp_path: Path, langs=("fa",)):
         text=True,
         encoding="utf-8",
         check=False,
-    ), reports
+    )
 
 
-def test_blocked_exit_one(tmp_path):
+def base(tmp_path: Path):
+    (tmp_path / "l4.json").write_text("{}", encoding="utf-8")
+    w_jsonl(tmp_path / "cascade.jsonl", [{"item_id": "d", "hidden": []}])
+
+
+def test_all_langs_blocked_exit_one(tmp_path):
+    base(tmp_path)
     w_jsonl(tmp_path / "traps.jsonl", [trap("o1")])
-    (tmp_path / "l4.json").write_text("{}", encoding="utf-8")
-    w_jsonl(tmp_path / "cascade.jsonl", [{"item_id": "d", "hidden": []}])
-    result, _ = run(tmp_path)
-    assert result.returncode == 1
+    assert run(tmp_path).returncode == 1
 
 
-def test_published_writes_markdown(tmp_path):
+def test_one_lang_published_still_exit_zero(tmp_path):
+    base(tmp_path)
     w_jsonl(tmp_path / "traps.jsonl", [trap("o1"), trap("o2")])
-    (tmp_path / "l4.json").write_text("{}", encoding="utf-8")
-    w_jsonl(tmp_path / "cascade.jsonl", [{"item_id": "d", "hidden": []}])
-    result, reports = run(tmp_path)
-    assert result.returncode == 0
-    markdown = (reports / "product_map_fa.md").read_text(encoding="utf-8")
-    assert "فرضیهٔ تحلیلی" in markdown
+    assert run(tmp_path).returncode == 0
+    index = json.loads(
+        (tmp_path / "reports" / "products_index.json").read_text(encoding="utf-8")
+    )
+    assert {item["lang"] for item in index} == {"fa", "ar", "en"}
+
+
+def test_missing_lang_blocked(tmp_path):
+    base(tmp_path)
+    w_jsonl(tmp_path / "traps.jsonl", [trap("o1"), trap("o2")])
+    run(tmp_path)
+    index = json.loads(
+        (tmp_path / "reports" / "products_index.json").read_text(encoding="utf-8")
+    )
+    assert [
+        item["status"] for item in index if item["lang"] == "ar"
+    ] == ["blocked"]

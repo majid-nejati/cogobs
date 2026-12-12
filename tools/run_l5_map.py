@@ -54,7 +54,6 @@ def run(
 
     reports_dir.mkdir(parents=True, exist_ok=True)
     index: list[dict] = []
-    worst = 0
 
     for lang in langs:
         product = Product(
@@ -86,7 +85,6 @@ def run(
             }
         )
         if product.status == "blocked":
-            worst = 1
             continue
 
         markdown_path = reports_dir / f"product_map_{lang}.md"
@@ -103,7 +101,7 @@ def run(
     for item in index:
         stopped = item["stopped_at"] or ""
         print(f"{item['lang']}: {item['status']} ({item['claims']} ادعا) {stopped}")
-    return worst
+    return 0 if any(item["status"] == "published" for item in index) else 1
 
 
 def main(argv: list[str] | None = None) -> int:
