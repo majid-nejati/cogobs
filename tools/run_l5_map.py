@@ -53,12 +53,15 @@ def run(
         hidden.update(row.get("hidden", []))
 
     langs = sorted({lang for trap in traps for lang in trap.get("langs", [])})
+    claims = []
+    for lang in langs:
+        claims.extend(mp.build(traps, hidden, lang))
     product = Product(
         product_id=new_id("map"),
         kind="map",
         langs=langs,
         min_evidence="E1",
-        claims=mp.build(traps, hidden),
+        claims=claims,
         provenance={
             "run_id": l4.get("run_id"),
             "traps_sha": digest(traps_path),
