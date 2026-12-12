@@ -29,6 +29,16 @@ def test_present_collects_languages():
     assert present(set(), D) == set()
 
 
+def test_present_collects_all():
+    docs = {"a": {"lang": "fa"}, "b": {"lang": "ar"}}
+    assert present({"a", "b"}, docs) == {"fa", "ar"}
+
+
+def test_present_ignores_unknown():
+    docs = {"a": {"lang": "fa"}}
+    assert present({"a", "zz"}, docs) == {"fa"}
+
+
 def test_present_ignores_invalid_lang_values():
     docs = {
         "a": {"lang": "fa"},

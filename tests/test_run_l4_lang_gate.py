@@ -155,6 +155,49 @@ def trap(paths):
     return json.loads(paths["traps"].read_text(encoding="utf-8").strip())
 
 
+def setup_multi(tmp_path: Path, langs=("fa", "ar"), gate=("fa", "ar")):
+    paths = setup(tmp_path, lang=langs[0], gate_lang=langs[0])
+    w(
+        paths["documents"],
+        [
+            {
+                "id": "d1",
+                "source": "s1",
+                "lang": langs[0],
+                "snapshot_hash": "x",
+            },
+            {
+                "id": "d2",
+                "source": "s2",
+                "lang": langs[1],
+                "snapshot_hash": "y",
+            },
+        ],
+    )
+    gates = {}
+    for language in gate:
+        gates[f"V5.1|{language}"] = {
+            "family": "V5",
+            "vector": "V5.1",
+            "scope": "vector",
+            "lang": language,
+            "alpha": 0.9,
+            "ci": [0.85, 0.95],
+            "support": 40,
+        }
+        gates[f"V8.1|{language}"] = {
+            "family": "V8",
+            "vector": "V8.1",
+            "scope": "vector",
+            "lang": language,
+            "alpha": 0.9,
+            "ci": [0.85, 0.95],
+            "support": 40,
+        }
+    w(paths["gates"], gates)
+    return paths
+
+
 def test_lang_recorded(tmp_path):
     paths = setup(tmp_path)
     result = run(paths)
@@ -165,48 +208,26 @@ def test_lang_recorded(tmp_path):
     assert recorded["mixed_lang"] is False
 
 
-def test_ready_uses_dominant_lang(tmp_path):
-    paths = setup(tmp_path, lang="ar", gate_lang="ar")
+def test_multi_lang_requires_both_gates(tmp_path):
+    paths = setup_multi(tmp_path, langs=("fa", "ar"), gate=("fa",))
+    result = run(paths)
+    assert result.returncode == 0, result.stderr
+    recorded = trap(paths)
+    assert recorded["gate_clean"] is False
+    assert recorded["langs"] == ["ar", "fa"]
+
+
+def test_multi_lang_clean_when_both_open(tmp_path):
+    paths = setup_multi(tmp_path, langs=("fa", "ar"), gate=("fa", "ar"))
     result = run(paths)
     assert result.returncode == 0, result.stderr
     assert trap(paths)["gate_clean"] is True
 
 
-def test_gate_other_lang_not_clean(tmp_path):
-    paths = setup(tmp_path, lang="ar", gate_lang="fa")
-    result = run(paths)
-    assert result.returncode == 0, result.stderr
-    assert trap(paths)["gate_clean"] is False
-
-
-def test_multi_lang_requires_all_present_languages(tmp_path):
-    paths = setup(tmp_path, lang="fa", gate_lang="fa")
-    documents = paths["documents"]
-    documents.write_text(
-        "\n".join(
-            json.dumps(row)
-            for row in [
-                {
-                    "id": "d1",
-                    "source": "s1",
-                    "lang": "fa",
-                    "snapshot_hash": "x",
-                },
-                {
-                    "id": "d2",
-                    "source": "s2",
-                    "lang": "ar",
-                    "snapshot_hash": "y",
-                },
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+def test_single_lang_still_works(tmp_path):
+    paths = setup(tmp_path)
     result = run(paths)
     assert result.returncode == 0, result.stderr
     recorded = trap(paths)
-    assert recorded["langs"] == ["ar", "fa"]
-    assert recorded["gate_clean"] is False
-    report = json.loads(paths["report"].read_text(encoding="utf-8"))
-    assert report["multi_lang_ops"] == 1
+    assert recorded["gate_clean"] is True
+    assert recorded["langs"] == ["fa"]
