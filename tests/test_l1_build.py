@@ -55,8 +55,9 @@ def test_build_records_image_reports(tmp_path, monkeypatch):
     )
     assert len(result["units"]) == 1
     assert result["units"][0]["source"] == "image"
-    assert result["images"][0]["usable"] is True
-    assert result["images"][0]["path"] == str(path)
+    assert result["assets"][0]["usable"] is True
+    assert result["assets"][0]["path"] == str(path)
+    assert result["assets"][0]["kind"] == "image"
 
 
 def test_duplicate_claim_increments_count(tmp_path, monkeypatch):

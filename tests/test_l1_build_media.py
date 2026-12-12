@@ -21,21 +21,22 @@ def textured(path):
 
 
 def test_no_media_unchanged():
-    assert build([DOC])["images"] == []
+    assert build([DOC])["assets"] == []
 
 
 def test_image_recorded(tmp_path):
     path = tmp_path / "a.png"
     textured(path)
     result = build([DOC], {DOC["id"]: [str(path)]}, Library())
-    assert len(result["images"]) == 1
+    assert len(result["assets"]) == 1
+    assert result["assets"][0]["kind"] == "image"
 
 
 def test_unusable_image_no_units(tmp_path):
     path = tmp_path / "b.png"
     Image.new("RGB", (30, 30), "gray").save(path)
     result = build([DOC], {DOC["id"]: [str(path)]}, Library())
-    assert result["images"][0]["usable"] is False
+    assert result["assets"][0]["usable"] is False
     assert all(instance["source"] == "text" for instance in result["instances"])
 
 

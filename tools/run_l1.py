@@ -1,4 +1,4 @@
-"""ساخت واحدها و نمونه‌های L1 از متن و تصویر."""
+"""ساخت واحدها و نمونه‌های L1 از متن، تصویر و صدا."""
 from __future__ import annotations
 
 import argparse
@@ -45,25 +45,34 @@ def run(
     result = build(_read_jsonl(source), media, library)
     units = result["units"]
     instances = result["instances"]
-    images = result["images"]
+    assets = result["assets"]
+    images = [a for a in assets if a["kind"] == "image"]
+    audio = [a for a in assets if a["kind"] == "audio"]
 
     _write_jsonl(units_path, units)
     _write_jsonl(instances_path, instances)
 
-    usable = sum(1 for image in images if image["usable"])
+    images_usable = sum(1 for image in images if image["usable"])
+    audio_usable = sum(1 for item in audio if item["usable"])
     report = {
         "units": len(units),
         "instances": len(instances),
         "from_image": sum(
             1 for instance in instances if instance["source"] == "image"
         ),
+        "from_audio": sum(
+            1 for instance in instances if instance["source"] == "audio"
+        ),
+        "assets": len(assets),
         "images": len(images),
-        "images_usable": usable,
+        "images_usable": images_usable,
         "images_review": sum(
             1
             for image in images
-            if image["ocr"] and image["ocr"]["needs_review"]
+            if image.get("ocr") and image["ocr"]["needs_review"]
         ),
+        "audio": len(audio),
+        "audio_usable": audio_usable,
         "multi_instance_units": sum(1 for unit in units if unit["n"] > 1),
         "orphan_units": sum(1 for unit in units if unit["n"] == 0),
         "pass": bool(units) and all(unit["n"] > 0 for unit in units),
@@ -74,8 +83,9 @@ def run(
         handle.write("\n")
 
     print(
-        f"{len(units)} واحد | {len(instances)} نمونه | تصویر {len(images)} "
-        f"(قابل استفاده {usable}, بازبینی {report['images_review']})"
+        f"{len(units)} واحد | {len(instances)} نمونه | "
+        f"دارایی {len(assets)} "
+        f"(تصویر {len(images)}/{images_usable}, صدا {len(audio)}/{audio_usable})"
     )
     return report
 
