@@ -3,7 +3,13 @@ name = "cogobs"
 version = "0.1.0"
 description = "CPS-G cognitive observatory - calibration-first"
 requires-python = ">=3.11"
-dependencies = ["pyyaml>=6.0", "click>=8.1", "psycopg[binary]>=3.1", "pandas>=2.2"]
+dependencies = [
+    "pyyaml>=6.0",
+    "click>=8.1",
+    "psycopg[binary]>=3.1",
+    "pandas>=2.2",
+    "pillow>=10.0",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.4"]
