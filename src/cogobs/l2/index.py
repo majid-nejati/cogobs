@@ -31,7 +31,7 @@ class LinearIndex:
 
 
 def _fmt(vector: list[float]) -> str:
-    return "[" + ",".join(f"{value:.8f}" for value in vector) + "]"
+    return "[" + ",".join(f"{value:.6f}" for value in vector) + "]"
 
 
 class PgVectorIndex:
