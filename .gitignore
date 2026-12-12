@@ -27,6 +27,8 @@ data/process_map_review.csv
 data/process_map_reviewed.json
 data/exposure.json
 data/image_templates.json
+data/media/
+data/media_map.json
 data/calibration.json
 data/coding_sheet.csv
 data/coding_pack.csv
