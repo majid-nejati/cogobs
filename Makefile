@@ -82,7 +82,7 @@ l5-profile: l4
 l5-influence: l4
 	mkdir -p reports && $(PYTHON) tools/run_l5_influence.py || true
 
-exposure-template:
+exposure-template: l4
 	$(PYTHON) tools/exposure_template.py
 
 process-review:
