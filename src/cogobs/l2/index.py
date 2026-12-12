@@ -30,40 +30,46 @@ class LinearIndex:
         return [(round(score, 4), vector) for score, vector in scored[:k]]
 
 
-def _format_vector(vector: list[float]) -> str:
+def _fmt(vector: list[float]) -> str:
     return "[" + ",".join(f"{value:.8f}" for value in vector) + "]"
 
 
 class PgVectorIndex:
-    def __init__(self, dsn: str, dim: int):
-        if dim < 1:
-            raise ValueError("Embedding dimension must be positive")
+    """نیازمند migrations/0002_seed_vec.sql و dim هم‌خوان با تنظیمات."""
+
+    def __init__(self, dsn: str, dim: int, truncate: bool = True):
         import psycopg
 
         self.conn = psycopg.connect(dsn)
         self.dim = dim
+        if truncate:
+            with self.conn.cursor() as cur:
+                cur.execute("TRUNCATE seed_vec")
+            self.conn.commit()
 
     def add_many(self, items: list[tuple[str, list[float], str]]) -> None:
-        with self.conn.cursor() as cursor:
-            cursor.executemany(
-                "INSERT INTO seed_vec (lang, vec, vector) VALUES (%s, %s::vector, %s) "
-                "ON CONFLICT (lang, vector) DO UPDATE SET vec = EXCLUDED.vec",
-                [(lang, _format_vector(vector), vector_id) for lang, vector, vector_id in items],
+        with self.conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO seed_vec (lang, vector, vec) VALUES (%s, %s, %s::vector)",
+                [(lang, vector_id, _fmt(vector)) for lang, vector, vector_id in items],
             )
         self.conn.commit()
 
-    def query(self, lang: str, vec: list[float], k: int) -> list[tuple[float, str]]:
-        if k < 1:
-            raise ValueError("k must be positive")
-        if len(vec) != self.dim:
-            raise ValueError(f"Expected a {self.dim}-dimensional query vector")
-        with self.conn.cursor() as cursor:
-            cursor.execute(
+    def query(
+        self, lang: str, vec: list[float], k: int
+    ) -> list[tuple[float, str]]:
+        with self.conn.cursor() as cur:
+            cur.execute(
                 "SELECT 1 - (vec <=> %s::vector) AS sim, vector FROM seed_vec "
-                "WHERE lang = %s ORDER BY vec <=> %s::vector, vector LIMIT %s",
-                (_format_vector(vec), lang, _format_vector(vec), k),
+                "WHERE lang = %s ORDER BY vec <=> %s::vector LIMIT %s",
+                (_fmt(vec), lang, _fmt(vec), k),
             )
-            return [(round(score, 4), vector_id) for score, vector_id in cursor.fetchall()]
+            return [(round(score, 4), vector_id) for score, vector_id in cur.fetchall()]
+
+    def count(self) -> int:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT count(*) FROM seed_vec")
+            return cur.fetchone()[0]
 
     def close(self) -> None:
         self.conn.close()
