@@ -54,3 +54,4 @@ def test_writes_pngs_and_media_map(tmp_path):
     payload = json.loads(media_map.read_text(encoding="utf-8"))
     assert set(payload) == {"d0", "d1"}
     assert "2 تصویر" in result.stdout
+    assert "فونت=" in result.stdout

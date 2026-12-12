@@ -97,11 +97,11 @@ e-chain: l4
 brief:
 	mkdir -p reports && $(PYTHON) tools/ops_brief.py || true
 
-media:
-	$(PYTHON) tools/gen_media.py
-
 fetch-font:
 	$(PYTHON) tools/fetch_font.py || true
+
+media: fetch-font
+	$(PYTHON) tools/gen_media.py
 
 process-review:
 	$(PYTHON) tools/review_process_map.py
