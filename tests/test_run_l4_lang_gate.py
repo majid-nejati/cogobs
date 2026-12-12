@@ -177,3 +177,36 @@ def test_gate_other_lang_not_clean(tmp_path):
     result = run(paths)
     assert result.returncode == 0, result.stderr
     assert trap(paths)["gate_clean"] is False
+
+
+def test_multi_lang_requires_all_present_languages(tmp_path):
+    paths = setup(tmp_path, lang="fa", gate_lang="fa")
+    documents = paths["documents"]
+    documents.write_text(
+        "\n".join(
+            json.dumps(row)
+            for row in [
+                {
+                    "id": "d1",
+                    "source": "s1",
+                    "lang": "fa",
+                    "snapshot_hash": "x",
+                },
+                {
+                    "id": "d2",
+                    "source": "s2",
+                    "lang": "ar",
+                    "snapshot_hash": "y",
+                },
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    result = run(paths)
+    assert result.returncode == 0, result.stderr
+    recorded = trap(paths)
+    assert recorded["langs"] == ["ar", "fa"]
+    assert recorded["gate_clean"] is False
+    report = json.loads(paths["report"].read_text(encoding="utf-8"))
+    assert report["multi_lang_ops"] == 1

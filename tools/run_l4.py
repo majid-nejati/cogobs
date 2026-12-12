@@ -250,11 +250,17 @@ def run(
         lang, mixed = dominant(row["doc_ids"], docs)
         idx = ti.index(grads[index], locks[index], row["bar"], advs[index])
         operation_id = row["operation_id"]
-        ready = [
-            vector
-            for vector in row["vectors"]
-            if lang and gates and gates.product_ready(vector, lang, strict=strict)
-        ]
+        # دروازه باید در همهٔ زبان‌های حاضر پاس شود — بستن سراسری، نه غالب
+        if langs and gates:
+            ready = set(row["vectors"])
+            for language in langs:
+                ready &= {
+                    vector
+                    for vector in row["vectors"]
+                    if gates.product_ready(vector, language, strict=strict)
+                }
+        else:
+            ready = set()
         level = evidence.level(row["doc_ids"], row["sources"], docs)
         construct, dismantle = history.effort(history.series(operation_id))
         record = previous.get(operation_id)
@@ -303,6 +309,7 @@ def run(
         "evidence": dict(Counter(trap["evidence"] for trap in traps)),
         "gate_clean": sum(trap["gate_clean"] for trap in traps),
         "mixed_lang": sum(trap["mixed_lang"] for trap in traps),
+        "multi_lang_ops": sum(1 for trap in traps if len(trap["langs"]) > 1),
         "no_lang": sum(1 for trap in traps if trap["lang"] is None),
         "mean_ti_raw": (
             round(statistics.mean(trap["ti_raw"] for trap in traps), 4)
