@@ -1,4 +1,4 @@
-"""اولین محصول: نقشهٔ شناختی. اگر زنجیرهٔ شواهد کامل نباشد، منتشر نمی‌شود."""
+"""یک محصول نقشه per زبان. زبانی که ادعا ندارد، محصول مسدود می‌گیرد."""
 from __future__ import annotations
 
 import argparse
@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from cogobs.config import load as load_cfg
 from cogobs.l5 import map as mp
 from cogobs.l5.product import Product, digest, evaluate, new_id
 
@@ -15,15 +16,14 @@ def _read_jsonl(path: Path) -> list[dict]:
         return [json.loads(line) for line in source if line.strip()]
 
 
-def _render_markdown(product: Product) -> str:
+def _render_markdown(product: Product, lang: str) -> str:
     payload = product.as_dict()
     lines = [
-        f"# نقشهٔ شناختی — {product.product_id}",
+        f"# نقشهٔ شناختی ({lang}) — {product.product_id}",
         "",
         f"> {payload['banner']}",
         "",
         f"سطح شواهد لازم: {product.min_evidence} | وضعیت: {product.status}",
-        f"زبان‌ها: {', '.join(product.langs) or '—'}",
         "",
     ]
     for claim in product.claims:
@@ -41,8 +41,8 @@ def run(
     traps_path: Path,
     l4_path: Path,
     cascade_path: Path,
-    json_out: Path,
-    markdown_out: Path,
+    reports_dir: Path,
+    langs: list[str],
 ) -> int:
     traps = _read_jsonl(traps_path)
     with l4_path.open(encoding="utf-8") as source:
@@ -52,60 +52,81 @@ def run(
     for row in _read_jsonl(cascade_path):
         hidden.update(row.get("hidden", []))
 
-    langs = sorted({lang for trap in traps for lang in trap.get("langs", [])})
-    claims = []
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    index: list[dict] = []
+    worst = 0
+
     for lang in langs:
-        claims.extend(mp.build(traps, hidden, lang))
-    product = Product(
-        product_id=new_id("map"),
-        kind="map",
-        langs=langs,
-        min_evidence="E1",
-        claims=claims,
-        provenance={
-            "run_id": l4.get("run_id"),
-            "traps_sha": digest(traps_path),
-            "gate_clean_ops": l4.get("gate_clean"),
-            "evidence_mix": l4.get("evidence"),
-        },
-    )
-    evaluate(product)
+        product = Product(
+            product_id=new_id("map"),
+            kind="map",
+            langs=[lang],
+            min_evidence="E1",
+            claims=mp.build(traps, hidden, lang),
+            provenance={
+                "run_id": l4.get("run_id"),
+                "traps_sha": digest(traps_path),
+                "gate_clean_ops": l4.get("gate_clean"),
+                "evidence_mix": l4.get("evidence"),
+            },
+        )
+        evaluate(product)
 
-    json_out.parent.mkdir(parents=True, exist_ok=True)
-    markdown_out.parent.mkdir(parents=True, exist_ok=True)
-    with json_out.open("w", encoding="utf-8") as output:
-        json.dump(product.as_dict(), output, ensure_ascii=False, indent=2)
+        json_path = reports_dir / f"product_map_{lang}.json"
+        with json_path.open("w", encoding="utf-8") as output:
+            json.dump(product.as_dict(), output, ensure_ascii=False, indent=2)
+            output.write("\n")
+
+        index.append(
+            {
+                "lang": lang,
+                "status": product.status,
+                "claims": len(product.claims),
+                "stopped_at": product.stopped_at,
+            }
+        )
+        if product.status == "blocked":
+            worst = 1
+            continue
+
+        markdown_path = reports_dir / f"product_map_{lang}.md"
+        markdown_path.write_text(
+            _render_markdown(product, lang),
+            encoding="utf-8",
+        )
+
+    index_path = reports_dir / "products_index.json"
+    with index_path.open("w", encoding="utf-8") as output:
+        json.dump(index, output, ensure_ascii=False, indent=2)
         output.write("\n")
-    markdown_out.write_text(_render_markdown(product), encoding="utf-8")
 
-    if product.status == "blocked":
-        print(f"مسدود: {product.stopped_at}")
-        return 1
-
-    print(
-        f"{product.status} | {len(product.claims)} ادعا | "
-        f"متوقف: {product.stopped_at}"
-    )
-    return 0 if product.status == "published" else 1
+    for item in index:
+        stopped = item["stopped_at"] or ""
+        print(f"{item['lang']}: {item['status']} ({item['claims']} ادعا) {stopped}")
+    return worst
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build the cognitive-map L5 product from L4 traps"
+        description="Build one cognitive-map product per configured language"
     )
     parser.add_argument("--traps", type=Path, default=Path("data/traps.jsonl"))
     parser.add_argument("--l4", type=Path, default=Path("reports/l4.json"))
     parser.add_argument(
         "--cascade", type=Path, default=Path("reports/cascade.jsonl")
     )
+    parser.add_argument("--config", type=Path, default=Path("config/dev.yaml"))
+    parser.add_argument("--reports", type=Path, default=Path("reports"))
     parser.add_argument(
-        "--output", type=Path, default=Path("reports/product_map.json")
-    )
-    parser.add_argument(
-        "--markdown", type=Path, default=Path("reports/product_map.md")
+        "--langs",
+        nargs="+",
+        help="Override config langs for this run",
     )
     args = parser.parse_args(argv)
-    return run(args.traps, args.l4, args.cascade, args.output, args.markdown)
+    langs = args.langs if args.langs is not None else load_cfg(args.config)["langs"]
+    if not isinstance(langs, list) or not langs:
+        raise ValueError("langs must be a non-empty list")
+    return run(args.traps, args.l4, args.cascade, args.reports, list(langs))
 
 
 if __name__ == "__main__":

@@ -16,36 +16,28 @@ def _write_jsonl(path: Path, rows):
     )
 
 
-def _trap(operation_id, archetype, *, evidence="E1"):
+def _trap(operation_id, archetype, *, evidence="E1", langs=None):
     return {
         "operation_id": operation_id,
         "archetype": {"archetype": archetype, "score": 0.5},
         "evidence": evidence,
         "gate_clean": True,
         "ready_vectors": ["V5.1", "V8.1"],
-        "langs": ["fa"],
+        "langs": langs if langs is not None else ["fa"],
     }
 
 
-def _run(tmp_path: Path, traps, cascade=None):
+def _run(tmp_path: Path, traps, langs=("fa",)):
     traps_path = tmp_path / "traps.jsonl"
     l4_path = tmp_path / "l4.json"
     cascade_path = tmp_path / "cascade.jsonl"
-    output = tmp_path / "product_map.json"
-    markdown = tmp_path / "product_map.md"
+    reports = tmp_path / "reports"
     _write_jsonl(traps_path, traps)
     l4_path.write_text(
-        json.dumps(
-            {
-                "run_id": "run-1",
-                "gate_clean": 2,
-                "evidence": {"E1": 2},
-            },
-            ensure_ascii=False,
-        ),
+        json.dumps({"run_id": "run-1", "gate_clean": 2, "evidence": {"E1": 2}}),
         encoding="utf-8",
     )
-    _write_jsonl(cascade_path, cascade or [{"hidden": []}])
+    _write_jsonl(cascade_path, [{"hidden": []}])
     env = os.environ.copy()
     existing = env.get("PYTHONPATH")
     env["PYTHONPATH"] = str(ROOT / "src") + (
@@ -62,10 +54,10 @@ def _run(tmp_path: Path, traps, cascade=None):
             str(l4_path),
             "--cascade",
             str(cascade_path),
-            "--output",
-            str(output),
-            "--markdown",
-            str(markdown),
+            "--reports",
+            str(reports),
+            "--langs",
+            *langs,
         ],
         cwd=ROOT,
         env=env,
@@ -74,11 +66,11 @@ def _run(tmp_path: Path, traps, cascade=None):
         encoding="utf-8",
         check=False,
     )
-    return result, output, markdown
+    return result, reports
 
 
 def test_publishes_when_claims_meet_evidence(tmp_path):
-    result, output, markdown = _run(
+    result, reports = _run(
         tmp_path,
         [
             _trap("op1", "victimhood_consensus"),
@@ -86,15 +78,34 @@ def test_publishes_when_claims_meet_evidence(tmp_path):
         ],
     )
     assert result.returncode == 0, result.stderr
-    product = json.loads(output.read_text(encoding="utf-8"))
+    product = json.loads(
+        (reports / "product_map_fa.json").read_text(encoding="utf-8")
+    )
     assert product["status"] == "published"
-    assert product["banner"]
-    assert len(product["claims"]) == 1
-    assert "نقشهٔ شناختی" in markdown.read_text(encoding="utf-8")
+    assert product["langs"] == ["fa"]
+    assert "نقشهٔ شناختی" in (reports / "product_map_fa.md").read_text(
+        encoding="utf-8"
+    )
+    index = json.loads((reports / "products_index.json").read_text(encoding="utf-8"))
+    assert index == [
+        {
+            "lang": "fa",
+            "status": "published",
+            "claims": 1,
+            "stopped_at": None,
+        }
+    ]
 
 
-def test_blocks_without_eligible_claims(tmp_path):
-    result, output, _ = _run(tmp_path, [_trap("op1", "victimhood_consensus")])
+def test_blocks_language_without_eligible_claims(tmp_path):
+    result, reports = _run(
+        tmp_path,
+        [_trap("op1", "victimhood_consensus")],
+        langs=("fa", "ar"),
+    )
     assert result.returncode == 1
-    assert "مسدود" in result.stdout
-    assert json.loads(output.read_text(encoding="utf-8"))["status"] == "blocked"
+    assert "fa: blocked" in result.stdout
+    assert "ar: blocked" in result.stdout
+    assert json.loads(
+        (reports / "product_map_fa.json").read_text(encoding="utf-8")
+    )["status"] == "blocked"

@@ -28,19 +28,18 @@ def trap(op, ev="E1"):
     }
 
 
-def run(tmp_path: Path):
+def run(tmp_path: Path, langs=("fa",)):
     traps = tmp_path / "traps.jsonl"
     l4 = tmp_path / "l4.json"
     cascade = tmp_path / "cascade.jsonl"
-    output = tmp_path / "product_map.json"
-    markdown = tmp_path / "product_map.md"
+    reports = tmp_path / "reports"
     env = os.environ.copy()
     existing = env.get("PYTHONPATH")
     env["PYTHONPATH"] = str(ROOT / "src") + (
         os.pathsep + existing if existing else ""
     )
     env["PYTHONIOENCODING"] = "utf-8"
-    result = subprocess.run(
+    return subprocess.run(
         [
             sys.executable,
             str(SCRIPT),
@@ -50,10 +49,10 @@ def run(tmp_path: Path):
             str(l4),
             "--cascade",
             str(cascade),
-            "--output",
-            str(output),
-            "--markdown",
-            str(markdown),
+            "--reports",
+            str(reports),
+            "--langs",
+            *langs,
         ],
         cwd=ROOT,
         env=env,
@@ -61,8 +60,7 @@ def run(tmp_path: Path):
         text=True,
         encoding="utf-8",
         check=False,
-    )
-    return result, markdown
+    ), reports
 
 
 def test_blocked_exit_one(tmp_path):
@@ -77,6 +75,7 @@ def test_published_writes_markdown(tmp_path):
     w_jsonl(tmp_path / "traps.jsonl", [trap("o1"), trap("o2")])
     (tmp_path / "l4.json").write_text("{}", encoding="utf-8")
     w_jsonl(tmp_path / "cascade.jsonl", [{"item_id": "d", "hidden": []}])
-    result, markdown = run(tmp_path)
+    result, reports = run(tmp_path)
     assert result.returncode == 0
-    assert "فرضیهٔ تحلیلی" in markdown.read_text(encoding="utf-8")
+    markdown = (reports / "product_map_fa.md").read_text(encoding="utf-8")
+    assert "فرضیهٔ تحلیلی" in markdown
