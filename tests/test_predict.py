@@ -43,6 +43,8 @@ def test_auto_registers_eligible_operations_only_once(tmp_path):
         "ti_raw": 0.4,
         "ti_geo": 0.74,
         "telemetry": {"docs_in_window": 3},
+        "gate_clean": True,
+        "evidence": "E0",
     }
     _write_jsonl(traps, [trap, trap])
 
@@ -75,6 +77,8 @@ def test_auto_skips_low_ti(tmp_path):
                 "ti_raw": 0.1,
                 "ti_geo": 0.46,
                 "telemetry": {"docs_in_window": 4},
+                "gate_clean": True,
+                "evidence": "E0",
             }
         ],
     )
@@ -99,6 +103,8 @@ def test_auto_uses_prediction_threshold_from_config(tmp_path):
                 "ti_raw": 0.5,
                 "ti_geo": 0.79,
                 "telemetry": {"docs_in_window": 4},
+                "gate_clean": True,
+                "evidence": "E0",
             }
         ],
     )
@@ -137,6 +143,8 @@ def test_auto_skips_few_docs(tmp_path):
                 "ti_raw": 0.5,
                 "ti_geo": 0.79,
                 "telemetry": {"docs_in_window": 1},
+                "gate_clean": True,
+                "evidence": "E0",
             }
         ],
     )
@@ -160,6 +168,8 @@ def test_auto_skips_existing_operation_and_horizon(tmp_path):
                 "ti_raw": 0.5,
                 "ti_geo": 0.79,
                 "telemetry": {"docs_in_window": 4},
+                "gate_clean": True,
+                "evidence": "E0",
             }
         ],
     )
@@ -233,3 +243,55 @@ def test_manual_unknown_operation_returns_failure(tmp_path):
 
     assert result.returncode == 1
     assert "عملیات یافت نشد" in result.stdout
+
+
+def test_auto_skips_dirty_gate(tmp_path):
+    traps = tmp_path / "traps.jsonl"
+    ledger = tmp_path / "ledger.jsonl"
+    ledger.write_text("", encoding="utf-8")
+    _write_jsonl(
+        traps,
+        [
+            {
+                "operation_id": "op-dirty",
+                "stage": "consolidation",
+                "lift": 1.8,
+                "ti_raw": 0.5,
+                "ti_geo": 0.79,
+                "telemetry": {"docs_in_window": 4},
+                "gate_clean": False,
+                "evidence": "E1",
+            }
+        ],
+    )
+
+    result = _run_cli("--auto", "--traps", traps, "--ledger", ledger)
+
+    assert result.returncode == 0
+    assert ledger.read_text(encoding="utf-8") == ""
+
+
+def test_auto_skips_insufficient_evidence(tmp_path):
+    traps = tmp_path / "traps.jsonl"
+    ledger = tmp_path / "ledger.jsonl"
+    ledger.write_text("", encoding="utf-8")
+    _write_jsonl(
+        traps,
+        [
+            {
+                "operation_id": "op-none",
+                "stage": "consolidation",
+                "lift": 1.8,
+                "ti_raw": 0.5,
+                "ti_geo": 0.79,
+                "telemetry": {"docs_in_window": 4},
+                "gate_clean": True,
+                "evidence": "none",
+            }
+        ],
+    )
+
+    result = _run_cli("--auto", "--traps", traps, "--ledger", ledger)
+
+    assert result.returncode == 0
+    assert ledger.read_text(encoding="utf-8") == ""

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from cogobs.config import load as load_cfg
 from cogobs.l4 import ledger
+from cogobs.l4.evidence import meets
 from cogobs.l4.predict_templates import (
     DEFAULT_HORIZON,
     PRED_MIN_DOCS,
@@ -19,6 +20,7 @@ from cogobs.l4.predict_templates import (
 TRAPS = Path("data/traps.jsonl")
 LEDGER = Path("data/prediction_ledger.jsonl")
 CONFIG = Path("config/dev.yaml")
+MIN_EVIDENCE = "E0"
 
 
 def _read_traps(path: Path) -> list[dict]:
@@ -120,6 +122,10 @@ def main(argv: list[str] | None = None) -> int:
             if trap["ti_raw"] < min_ti:
                 continue
             if trap["telemetry"]["docs_in_window"] < PRED_MIN_DOCS:
+                continue
+            if not trap["gate_clean"]:
+                continue
+            if not meets(trap["evidence"], MIN_EVIDENCE):
                 continue
             horizon = DEFAULT_HORIZON[trap["stage"]]
             key = (trap["operation_id"], horizon)

@@ -48,7 +48,7 @@ def effort(seq: list[float]) -> tuple[list[float], list[float]]:
     for earlier, later in pairwise(seq):
         delta = later - earlier
         if delta > 1e-6:
-            up.append(1 / delta)
+            up.append(round(1 / delta, 6))
         elif delta < -1e-6:
-            down.append(1 / -delta)
+            down.append(round(1 / -delta, 6))
     return up, down
