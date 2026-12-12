@@ -9,7 +9,7 @@ from pathlib import Path
 
 BANNER = "فرضیهٔ تحلیلی، نه ادعای اثبات‌شده"
 BANNER_PROVISIONAL = "نگاشت فرایند هدف بازبینی نشده — U(P|V) موقتی است"
-REQUIRED = {"map": "E1", "profile": "E1"}
+REQUIRED = {"map": "E1", "profile": "E1", "influence": "E2"}
 MIN_OPS_PER_CLAIM = 2
 
 

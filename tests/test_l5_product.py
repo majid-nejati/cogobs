@@ -26,6 +26,20 @@ def test_published_when_all_e1():
     assert evaluate(prod([claim(), claim()])).status == "published"
 
 
+def test_influence_requires_e2():
+    product = Product(
+        "p",
+        "influence",
+        ["fa"],
+        "E2",
+        claims=[claim("E1")],
+        provisional=False,
+    )
+    assert evaluate(product).status == "partial"
+    product.claims = [claim("E2")]
+    assert evaluate(product).status == "published"
+
+
 def test_banner_present():
     assert "فرضیهٔ تحلیلی" in prod([]).as_dict()["banner"]
 
