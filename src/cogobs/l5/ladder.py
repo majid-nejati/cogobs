@@ -7,6 +7,7 @@ PRODUCT_MIN = {
     "profile": "E1",
     "influence": "E2",
     "protection": "E3",
+    "autonomy": "E4",
 }
 
 

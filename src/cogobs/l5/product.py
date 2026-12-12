@@ -14,6 +14,7 @@ REQUIRED = {
     "profile": "E1",
     "influence": "E2",
     "protection": "E3",
+    "autonomy": "E4",
 }
 MIN_OPS_PER_CLAIM = 2
 

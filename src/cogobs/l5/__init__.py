@@ -1,5 +1,6 @@
 """Layer 5 product artifacts."""
 
+from .autonomy import build as build_autonomy
 from .exposure import covers as exposure_covers
 from .exposure import load as load_exposure
 from .exposure import upgrade as upgrade_evidence
@@ -31,6 +32,7 @@ __all__ = [
     "PRODUCT_MIN",
     "Claim",
     "Product",
+    "build_autonomy",
     "build_influence",
     "build_map",
     "build_profile",
