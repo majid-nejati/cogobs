@@ -1,5 +1,8 @@
 """Layer 5 product artifacts."""
 
+from .exposure import covers as exposure_covers
+from .exposure import load as load_exposure
+from .exposure import upgrade as upgrade_evidence
 from .map import build as build_map
 from .process import PROCESSES
 from .process import weights as process_weights
@@ -26,8 +29,11 @@ __all__ = [
     "build_profile",
     "digest",
     "evaluate",
+    "exposure_covers",
+    "load_exposure",
     "new_id",
     "process_weights",
     "u_p_given_v",
     "uncertainty_passes",
+    "upgrade_evidence",
 ]

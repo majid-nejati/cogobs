@@ -25,6 +25,7 @@ data/gold_cascade.csv
 data/gates.json
 data/process_map_review.csv
 data/process_map_reviewed.json
+data/exposure.json
 data/calibration.json
 data/coding_sheet.csv
 data/coding_pack.csv
