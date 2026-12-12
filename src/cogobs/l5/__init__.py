@@ -20,6 +20,7 @@ from .product import (
     new_id,
 )
 from .profile import build as build_profile
+from .protection import build as build_protection
 from .uncertainty import passes as uncertainty_passes
 from .uncertainty import u_p_given_v
 
@@ -33,6 +34,7 @@ __all__ = [
     "build_influence",
     "build_map",
     "build_profile",
+    "build_protection",
     "digest",
     "evaluate",
     "evidence_gaps",
