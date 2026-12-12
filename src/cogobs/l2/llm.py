@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Protocol
 
+from . import prompt
 from .budget import TokenBudget
 from .contract import validate
 
@@ -48,7 +49,14 @@ class HttpLLM:
 
     def _key(self, lang: str, text: str, candidates: list[str]) -> str:
         raw = json.dumps(
-            [self.model_id, lang, text, sorted(candidates)],
+            [
+                prompt.PROMPT_VERSION,
+                prompt.template_hash(),
+                self.model_id,
+                lang,
+                text,
+                sorted(candidates),
+            ],
             ensure_ascii=False,
         ).encode()
         return hashlib.sha256(raw).hexdigest()
@@ -66,6 +74,8 @@ class HttpLLM:
             "lang": lang,
             "text": text,
             "enum": candidates,
+            "prompt_version": prompt.PROMPT_VERSION,
+            "prompt_hash": prompt.template_hash(),
         }
         body = json.dumps(request_payload, ensure_ascii=False).encode("utf-8")
         # A conservative whitespace token estimate prevents requests exceeding the configured cap.
