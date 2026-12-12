@@ -47,29 +47,24 @@ class PgVectorIndex:
                 cur.execute("TRUNCATE seed_vec")
             self.conn.commit()
 
-    def add_many(self, items: list[tuple[str, list[float], str]]) -> None:
+    def add_many(self, items):
         with self.conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO seed_vec (lang, vector, vec) VALUES (%s, %s, %s::vector)",
-                [(lang, vector_id, _fmt(vector)) for lang, vector, vector_id in items],
+                [(l, v, _fmt(x)) for l, x, v in items],
             )
         self.conn.commit()
 
-    def query(
-        self, lang: str, vec: list[float], k: int
-    ) -> list[tuple[float, str]]:
+    def query(self, lang, vec, k):
         with self.conn.cursor() as cur:
             cur.execute(
                 "SELECT 1 - (vec <=> %s::vector) AS sim, vector FROM seed_vec "
                 "WHERE lang = %s ORDER BY vec <=> %s::vector LIMIT %s",
                 (_fmt(vec), lang, _fmt(vec), k),
             )
-            return [(round(score, 4), vector_id) for score, vector_id in cur.fetchall()]
+            return [(round(s, 4), v) for s, v in cur.fetchall()]
 
     def count(self) -> int:
         with self.conn.cursor() as cur:
             cur.execute("SELECT count(*) FROM seed_vec")
             return cur.fetchone()[0]
-
-    def close(self) -> None:
-        self.conn.close()
