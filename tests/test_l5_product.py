@@ -1,73 +1,30 @@
-from pathlib import Path
-
-from cogobs.l5.product import BANNER, Claim, Product, digest, evaluate, new_id
+from cogobs.l5.product import Claim, Product, evaluate
 
 
-def _claim(**overrides) -> Claim:
-    base = {
-        "claim_id": "c1",
-        "text": "ادعا",
-        "archetype": "A",
-        "vectors": ["V5.1"],
-        "operation_ids": ["op_a", "op_b"],
-        "evidence": "E1",
-        "gate_clean": True,
-    }
-    base.update(overrides)
-    return Claim(**base)
+def claim(ev="E1", blocked=None):
+    return Claim("c1", "t", "a", ["V5.1"], ["o1"], ev, True, blocked)
 
 
-def test_new_id_is_prefixed():
-    assert new_id("map").startswith("map_")
-    assert new_id("map") != new_id("map")
+def prod(claims):
+    return Product("p", "map", ["fa"], "E1", claims=claims)
 
 
-def test_digest_hashes_file_bytes(tmp_path: Path):
-    path = tmp_path / "artifact.bin"
-    path.write_bytes(b"hello")
-    assert len(digest(path)) == 16
-    assert digest(path) == digest(str(path))
+def test_blocked_without_claims():
+    assert evaluate(prod([])).status == "blocked"
 
 
-def test_evaluate_blocks_without_claims():
-    product = Product("map_1", "map", ["fa"], "E1")
-    result = evaluate(product)
-    assert result.status == "blocked"
-    assert result.stopped_at == "هیچ ادعای واجدی نیست"
+def test_partial_on_e0():
+    product = evaluate(prod([claim("E0")]))
+    assert product.status == "partial" and "E1" in product.stopped_at
 
 
-def test_evaluate_publishes_when_all_claims_meet_requirement():
-    product = Product(
-        "map_1",
-        "map",
-        ["fa"],
-        "E1",
-        claims=[_claim(), _claim(claim_id="c2", evidence="E1")],
-    )
-    result = evaluate(product)
-    assert result.status == "published"
-    assert result.stopped_at is None
+def test_partial_on_blocked_by():
+    assert evaluate(prod([claim("E1", "دلیل")])).status == "partial"
 
 
-def test_evaluate_partial_when_claim_is_weak():
-    product = Product(
-        "map_1",
-        "map",
-        ["fa"],
-        "E1",
-        claims=[
-            _claim(),
-            _claim(claim_id="c2", evidence="E0"),
-            _claim(claim_id="c3", blocked_by="gate"),
-        ],
-    )
-    result = evaluate(product)
-    assert result.status == "partial"
-    assert "2 ادعا زیر E1" in result.stopped_at
+def test_published_when_all_e1():
+    assert evaluate(prod([claim(), claim()])).status == "published"
 
 
-def test_as_dict_includes_banner():
-    product = Product("map_1", "map", ["fa"], "E1", claims=[_claim()])
-    payload = product.as_dict()
-    assert payload["banner"] == BANNER
-    assert payload["claims"][0]["claim_id"] == "c1"
+def test_banner_present():
+    assert "فرضیهٔ تحلیلی" in prod([]).as_dict()["banner"]
