@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import sys
 from pathlib import Path
+
+from cogobs.coding.registry import read as read_coders
 
 LANGS = ("fa", "ar", "en")
 PRODUCTS = [
@@ -25,17 +26,10 @@ def load_json(path: Path, default=None):
         return default
 
 
-def count_coders(path: Path) -> int:
-    if not path.is_file():
-        return 0
+def coders(path: Path | str = "pack/coders.csv") -> int:
     try:
-        with path.open(encoding="utf-8-sig", newline="") as handle:
-            return sum(
-                1
-                for row in csv.DictReader(handle)
-                if (row.get("coder_id") or "").strip()
-            )
-    except OSError:
+        return sum(len(values) for values in read_coders(path).values())
+    except FileNotFoundError:
         return 0
 
 
@@ -133,7 +127,7 @@ def run(
     status = {
         "backend_real": bool(summary.get("backend_real")),
         "backend_p95_ms": backend.get("p95_ms"),
-        "coders": count_coders(coders_path),
+        "coders": coders(coders_path),
         "gates_open": sum(
             1 for gate in gates.values() if gate.get("state") == "open"
         ),
