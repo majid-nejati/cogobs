@@ -71,20 +71,30 @@ def _seeds(path: Path) -> list[tuple[str, str, str]]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the calibration-first L2 cascade")
+    parser.add_argument(
+        "document_paths",
+        nargs="*",
+        type=Path,
+        help="Document JSONL paths (alternative to --documents)",
+    )
     parser.add_argument("--config", type=Path, default=Path("config/dev.yaml"))
-    parser.add_argument("--documents", type=Path, nargs="+", required=True)
-    parser.add_argument("--seeds", type=Path, required=True)
+    parser.add_argument("--documents", type=Path, nargs="+", default=None)
+    parser.add_argument("--seeds", type=Path, default=Path("data/seed_corpus.jsonl"))
     parser.add_argument("--gates", type=Path, default=Path("data/gates.json"))
     parser.add_argument(
         "--calibration", type=Path, default=Path("data/calibration.json")
     )
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path, default=Path("reports/cascade.jsonl"))
     parser.add_argument(
         "--summary", type=Path, default=Path("reports/cascade_summary.json")
     )
     parser.add_argument("--mode", choices=("calm", "normal", "surge"), default="normal")
     parser.add_argument("--allow-model-change", action="store_true")
     args = parser.parse_args()
+    documents = args.documents if args.documents is not None else args.document_paths
+    if not documents:
+        parser.error("at least one document JSONL path is required")
+    args.documents = documents
 
     config = load_config(args.config)
     validate_config(config)

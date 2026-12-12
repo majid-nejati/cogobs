@@ -10,6 +10,7 @@ data/seed_corpus.jsonl
 data/seed_human.jsonl
 data/documents.jsonl
 data/documents_synth.jsonl
+data/documents_negatives.jsonl
 data/l1_units.jsonl
 data/l1_instances.jsonl
 data/l3_edges.jsonl
